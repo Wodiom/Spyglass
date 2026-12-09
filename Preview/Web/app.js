@@ -3,17 +3,22 @@
 //
 //   { mode: "code" | "markdown" | "diff" | "notebook" | "mermaid", text, language,
 //     theme, fontSize, truncated, highlightLimit, baseURL, frontMatter, files,
+//     preamble, notebook, thumbnail }
 //
 // Whatever must be on screen when the preview appears is rendered before the
 // page's load event, because the host waits for that. Highlighting, the rest
 // of a long Markdown file or notebook and diagrams follow in short slices
-// afterwards.
+// afterwards. Once all of it has finished, the root element gets
+// `data-rendered="1"`, which the thumbnail extension waits for.
 (function () {
   'use strict';
 
   const payload = window.spyglassPayload || { mode: 'code', text: '' };
   const root = document.documentElement;
   root.dataset.mode = payload.mode;
+  // Thumbnails are static pictures: no find, copy buttons, tabs or outline.
+  const interactive = !payload.thumbnail;
+  if (!interactive) root.dataset.thumbnail = '';
   if (payload.fontSize > 0) root.style.setProperty('--code-size', payload.fontSize + 'px');
 
   // Grammars compiled into highlight.min.js. Auto-detection only tries these:
@@ -100,6 +105,15 @@
     else window.addEventListener('load', () => resolve(), { once: true });
   }).then(nextTask);
 
+  // Rendering still running after the first screenful. `data-rendered`
+  // waits for all of it.
+  const work = new Set();
+  function track(promise) {
+    const done = promise.catch(error => console.error(error)).finally(() => work.delete(done));
+    work.add(done);
+    return done;
+  }
+
   const scripts = new Map();
   function loadScript(src) {
     if (!scripts.has(src)) {
@@ -119,6 +133,10 @@
     const link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = href;
+    track(new Promise((resolve, reject) => {
+      link.onload = () => resolve();
+      link.onerror = () => reject(new Error('Could not load ' + href));
+    }));
     document.head.appendChild(link);
   }
 
@@ -202,12 +220,17 @@
 
     const rows = [];
     const pieces = [];
+    // Where each block's text starts in the file, for JSON paths.
+    const starts = new Map();
+    let offset = 0;
     for (const block of blocks) {
       const numbers = new Array(block.lines);
       for (let i = 0; i < block.lines; i++) numbers[i] = block.firstLine + i;
       const gutter = element('pre', 'gutter', numbers.join('\n'));
       gutter.setAttribute('aria-hidden', 'true');
       const code = element('code');
+      starts.set(code, offset);
+      offset += block.text.length;
       // Plain text first; each piece is replaced once it's highlighted.
       for (const piece of splitPieces(block.text, CODE_PIECE_CHARS)) {
         pieces.push({ node: code.appendChild(element('span', null, piece)), text: piece });
@@ -224,14 +247,18 @@
 
     view.append(...rows.slice(0, CODE_INITIAL_ROWS), filler);
     document.body.append(view);
+    if (interactive) {
+      fileText = text;
+      if (p.language === 'json') enableJSONPaths(view, text, starts);
+    }
     if (rows.length > CODE_INITIAL_ROWS) {
-      (async () => {
+      track((async () => {
         await pageLoaded;
         for (let i = CODE_INITIAL_ROWS; i < rows.length; i += CODE_INITIAL_ROWS) {
           filler.before(...rows.slice(i, i + CODE_INITIAL_ROWS));
           await nextTask();
         }
-      })().catch(error => console.error(error));
+      })());
     }
     highlightCode(pieces, p.language, p.highlightLimit);
   }
@@ -298,7 +325,7 @@
       start(language);
       highlightSlice(job);
     }
-    (async () => {
+    track((async () => {
       await pageLoaded;
       if (!job.name) {
         const name = language || detectLanguage(sampleOf(pieces, 16 * 1024));
@@ -306,7 +333,7 @@
         start(name);
       }
       while (highlightSlice(job)) await nextTask();
-    })().catch(error => console.error(error));
+    })());
   }
 
   function sampleOf(pieces, size) {
@@ -407,14 +434,14 @@
       pending.push(code);
     }
 
-    const toc = buildTOC(env.headings || []);
+    const toc = interactive ? buildTOC(env.headings || []) : null;
     if (toc) layout.append(toc);
 
     const slices = sliceTokens(tokens, MARKDOWN_SLICE_TOKENS);
     pending = pending.concat(appendMarkdown(article, md, slices[0] || [], env, p.baseURL));
     pending = highlightReadyBlocks(pending, 30);
 
-    (async () => {
+    track((async () => {
       await pageLoaded;
       for (let i = 1; i < slices.length; i++) {
         pending = pending.concat(appendMarkdown(article, md, slices[i], env, p.baseURL));
@@ -422,7 +449,7 @@
         await nextTask();
       }
       await highlightBlocks(pending);
-    })().catch(error => console.error(error));
+    })());
   }
 
   // `jupyter`: Markdown cells in a notebook, which follow Jupyter's math rules.
@@ -551,6 +578,7 @@
     resolveImages(fragment, baseURL, attachments);
     const code = Array.from(fragment.querySelectorAll('pre > code[data-lang]'));
     const diagrams = Array.from(fragment.querySelectorAll('.mermaid-block'));
+    if (interactive) addCopyButtons(fragment);
     article.append(fragment);
     queueDiagrams(diagrams);
     return code;
@@ -689,6 +717,7 @@
     const added = blocks.map(block => ({ block, source: block.textContent }));
     diagrams.push(...added);
     diagramQueue = diagramQueue.then(() => drawDiagrams(added)).catch(error => console.error(error));
+    track(diagramQueue);
   }
 
   async function drawDiagrams(list) {
@@ -849,6 +878,8 @@
       const fitHeight = Math.min(1, roomY / box.height);
       const fitBoth = Math.min(fitWidth, fitHeight);
       const fitShortSide = Math.max(fitWidth, fitHeight);
+      // A thumbnail can't scroll, so it always shows the whole diagram.
+      const fitted = !interactive || fitBoth * 2 >= fitShortSide ? fitBoth : fitShortSide;
       const scale = fullSize ? 1 : fitted;
       // Mermaid sizes most diagrams to the width of their container instead.
       svg.style.maxWidth = 'none';
@@ -915,7 +946,7 @@
       if (tabs[index]) tabs[index].classList.add('active');
     };
 
-    if (files.length > 1) {
+    if (files.length > 1 && interactive) {
       bar.setAttribute('role', 'tablist');
       tabs = files.map((file, index) => {
         const tab = element('button', 'diff-tab');
@@ -923,7 +954,15 @@
         tab.setAttribute('role', 'tab');
         tab.title = displayPath(file);
         tab.append(element('span', 'name', baseName(file)), diffStat(file));
-        tab.addEventListener('click', () => show(index));
+        tab.addEventListener('click', () => {
+          show(index);
+          // An open find bar moves on to the file now on show, from its
+          // first match.
+          if (find.open && find.pattern) {
+            find.current = -1;
+            runFind({ keep: true, reveal: false });
+          }
+        });
         bar.append(tab);
         return tab;
       });
@@ -931,6 +970,12 @@
     }
     view.append(panel);
     show(0);
+    diffFiles = {
+      files,
+      get current() { return current; },
+      show,
+      table: () => sections.get(current).querySelector('table.diff'),
+    };
   }
 
   function filePath(file) {
@@ -1003,13 +1048,13 @@
     };
     appendSlice(0);
     if (rows.length > DIFF_SLICE_ROWS) {
-      (async () => {
+      track((async () => {
         await pageLoaded;
         for (let start = DIFF_SLICE_ROWS; start < rows.length; start += DIFF_SLICE_ROWS) {
           appendSlice(start);
           await nextTask();
         }
-      })().catch(error => console.error(error));
+      })());
     }
     return section;
   }
@@ -1032,12 +1077,20 @@
   function diffRows(file) {
     const rows = [];
     for (const hunk of file.hunks) {
-      const header = '@@ -' + hunkRange(hunk.oldStart, hunk.oldCount) + ' +' + hunkRange(hunk.newStart, hunk.newCount) + ' @@'
-        + (hunk.heading ? ' ' + hunk.heading : '');
-      rows.push('<tr class="hunk"><td class="num"></td><td class="num"></td><td class="text">' + escapeHTML(header) + '</td></tr>');
+      rows.push('<tr class="hunk"><td class="num"></td><td class="num"></td><td class="text">' + escapeHTML(hunkHeader(hunk)) + '</td></tr>');
       for (const line of hunk.lines) rows.push(diffRow(line));
     }
     return rows;
+  }
+
+  function hunkHeader(hunk) {
+    return '@@ -' + hunkRange(hunk.oldStart, hunk.oldCount) + ' +' + hunkRange(hunk.newStart, hunk.newCount) + ' @@'
+      + (hunk.heading ? ' ' + hunk.heading : '');
+  }
+
+  // The text of a no-newline marker row, without its symbol.
+  function noNewlineText(line) {
+    return line.text || 'No newline at end of file';
   }
 
   function diffRow(line) {
@@ -1050,7 +1103,7 @@
       case 'removed': kind = 'del'; marker = '-'; break;
       case 'noNewline':
         return '<tr class="eof"><td class="num"></td><td class="num"></td><td class="text"><span class="marker">⊘</span>'
-          + escapeHTML(line.text || 'No newline at end of file') + '</td></tr>';
+          + escapeHTML(noNewlineText(line)) + '</td></tr>';
     }
     return '<tr class="' + kind + '"><td class="num">' + oldLine + '</td><td class="num">' + newLine
       + '</td><td class="text"><span class="marker">' + marker + '</span>' + escapeHTML(line.text) + '</td></tr>';
@@ -1083,7 +1136,7 @@
     for (let i = 0; i < first; i++) view.append(renderCell(cells[i], context));
     context.pending = highlightReadyBlocks(context.pending, 30);
 
-    (async () => {
+    track((async () => {
       await pageLoaded;
       if (!context.guessed) {
         context.language = guessCellLanguage(cells);
@@ -1106,7 +1159,7 @@
         await nextTask();
       }
       await highlightBlocks(context.pending);
-    })().catch(error => console.error(error));
+    })());
   }
 
   // Characters in the widest prompt: "In [" or "Out[", the number, "]:".
@@ -1166,6 +1219,7 @@
     const source = element('pre', 'nb-source');
     source.append(code);
     input.append(prompt, source);
+    if (interactive) input.append(copyButton(() => code.textContent));
     row.append(input);
     if (context.language) {
       code.dataset.lang = context.language;
@@ -1428,7 +1482,768 @@
     return bytes + ' bytes';
   }
 
+  // MARK: - Copy
+
+  // The whole file, for the Copy button in code mode.
+  let fileText = null;
+
+  // The host's `copy` handler puts the text on the clipboard.
+  function copyText(text) {
+    const handlers = window.webkit && window.webkit.messageHandlers;
+    if (!handlers || !handlers.copy) return false;
+    handlers.copy.postMessage(String(text));
+    return true;
+  }
+
+  // A Copy button that reads "Copied" for a moment after a click.
+  function copyButton(text) {
+    const button = element('button', 'sg-copy sg-chrome', 'Copy');
+    button.type = 'button';
+    let timer = 0;
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      if (!copyText(text())) return;
+      button.textContent = 'Copied';
+      button.classList.add('copied');
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        button.textContent = 'Copy';
+        button.classList.remove('copied');
+      }, 1500);
+    });
+    return button;
+  }
+
+  // Code blocks in Markdown get a Copy button in their top corner. It sits
+  // in a wrapper rather than the <pre> so it stays put while a long line
+  // scrolls sideways.
+  function addCopyButtons(fragment) {
+    for (const code of Array.from(fragment.querySelectorAll('pre > code'))) {
+      const pre = code.parentNode;
+      if (pre.closest('.mermaid-block')) continue;
+      const block = element('div', 'code-block');
+      pre.replaceWith(block);
+      block.append(pre, copyButton(() => code.textContent));
+    }
+  }
+
+  let toastTimer = 0;
+  function showToast(message) {
+    let toast = document.querySelector('.sg-toast');
+    if (!toast) {
+      toast = element('div', 'sg-toast sg-chrome');
+      toast.setAttribute('role', 'status');
+      document.body.append(toast);
+    }
+    toast.textContent = message;
+    toast.classList.add('visible');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('visible'), 1600);
+  }
+
+  // MARK: - JSON paths
+
+  // Clicking a key in a JSON file copies its path in jq's syntax
+  // (.items[2].name), and hovering one shows the path. Paths are worked out
+  // from the text on screen, so they work with or without syntax colors.
+  // `starts` maps each block's <code> to where its text starts in `text`.
+  function enableJSONPaths(view, text, starts) {
+    const scanner = jsonScanner(text);
+    view.classList.add('json-paths');
+
+    const fileOffset = (node, offset) => {
+      if (node.nodeType !== Node.TEXT_NODE) return -1;
+      const code = node.parentElement && node.parentElement.closest('code');
+      if (!code || !starts.has(code)) return -1;
+      let total = starts.get(code);
+      const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+      for (let current = walker.nextNode(); current && current !== node; current = walker.nextNode()) {
+        total += current.length;
+      }
+      return total + offset;
+    };
+
+    view.addEventListener('click', event => {
+      if (event.button !== 0 || event.detail !== 1) return;
+      if (event.metaKey || event.shiftKey || event.altKey || event.ctrlKey) return;
+      if (!window.getSelection().isCollapsed) return;
+      const caret = document.caretRangeFromPoint(event.clientX, event.clientY);
+      const offset = caret ? fileOffset(caret.startContainer, caret.startOffset) : -1;
+      const path = offset >= 0 ? scanner.pathAt(offset) : null;
+      if (path && copyText(path)) showToast('Copied ' + path);
+    });
+
+    // Only highlighted keys get a tooltip: the plain rest of a huge file has
+    // no element per key to hang one on.
+    view.addEventListener('mouseover', event => {
+      const key = event.target instanceof Element ? event.target.closest('.hljs-attr') : null;
+      if (!key || key.title) return;
+      const first = document.createTreeWalker(key, NodeFilter.SHOW_TEXT).nextNode();
+      const offset = first ? fileOffset(first, 0) : -1;
+      const path = offset >= 0 ? scanner.pathAt(offset) : null;
+      if (path) key.title = path;
+    });
+  }
+
+  // Walks JSON text far enough to tell whether an offset falls on an object
+  // key, and if so the path to it. Tolerates comments and a cut-off end.
+  // Picks up where the last call stopped, and keeps a snapshot every 64K
+  // characters, so moving back through a large file doesn't rescan it all.
+  function jsonScanner(text) {
+    const TOKENS = /["{}[\],:/]/g;
+    const SNAPSHOT_EVERY = 64 * 1024;
+    // Each open container: { array, index } or { array: false, keyStart, keyEnd }.
+    let stack = [];
+    let expectKey = false;
+    let pos = 0;
+    const snapshots = [{ pos: 0, stack: [], expectKey: false }];
+
+    const copyStack = from => from.map(entry => Object.assign({}, entry));
+
+    function restore(offset) {
+      let snapshot = snapshots[0];
+      for (const candidate of snapshots) {
+        if (candidate.pos > offset) break;
+        snapshot = candidate;
+      }
+      pos = snapshot.pos;
+      stack = copyStack(snapshot.stack);
+      expectKey = snapshot.expectKey;
+    }
+
+    // Index just past the closing quote of the string that opens at `start`.
+    function stringEnd(start) {
+      let from = start + 1;
+      for (;;) {
+        const quote = text.indexOf('"', from);
+        if (quote === -1) return text.length;
+        let slashes = 0;
+        while (text.charCodeAt(quote - 1 - slashes) === 92) slashes += 1;
+        if (slashes % 2 === 0) return quote + 1;
+        from = quote + 1;
+      }
+    }
+
+    function commentEnd(start) {
+      const next = text[start + 1];
+      if (next === '/') {
+        const end = text.indexOf('\n', start);
+        return end === -1 ? text.length : end;
+      }
+      if (next === '*') {
+        const end = text.indexOf('*/', start + 2);
+        return end === -1 ? text.length : end + 2;
+      }
+      return start + 1;
+    }
+
+    function keyName(start, end) {
+      if (start === undefined) return '';
+      const raw = text.slice(start, end);
+      try {
+        return JSON.parse(raw);
+      } catch (error) {
+        return raw.slice(1, raw.endsWith('"') && raw.length > 1 ? -1 : undefined);
+      }
+    }
+
+    function pathTo(keyStart, keyEnd) {
+      const parts = [];
+      for (let i = 0; i < stack.length - 1; i++) {
+        const entry = stack[i];
+        parts.push(entry.array ? entry.index : keyName(entry.keyStart, entry.keyEnd));
+      }
+      parts.push(keyName(keyStart, keyEnd));
+      return jqPath(parts);
+    }
+
+    // The path of the key at `offset` (anywhere from its opening quote to
+    // just past its closing one), or null when there's no key there.
+    function pathAt(offset) {
+      if (offset < pos) restore(offset);
+      TOKENS.lastIndex = pos;
+      for (;;) {
+        const match = TOKENS.exec(text);
+        if (!match || match.index > offset) {
+          pos = match ? match.index : text.length;
+          return null;
+        }
+        const at = match.index;
+        const top = stack[stack.length - 1];
+        switch (match[0]) {
+          case '"': {
+            const end = stringEnd(at);
+            const isKey = top && !top.array && expectKey;
+            if (offset <= end && (isKey || offset < end)) {
+              pos = at;
+              return isKey ? pathTo(at, end) : null;
+            }
+            if (isKey) {
+              top.keyStart = at;
+              top.keyEnd = end;
+              expectKey = false;
+            }
+            TOKENS.lastIndex = end;
+            break;
+          }
+          case '{':
+            stack.push({ array: false });
+            expectKey = true;
+            break;
+          case '[':
+            stack.push({ array: true, index: 0 });
+            expectKey = false;
+            break;
+          case '}':
+          case ']':
+            stack.pop();
+            expectKey = false;
+            break;
+          case ',':
+            if (top && top.array) top.index += 1;
+            else if (top) expectKey = true;
+            break;
+          case ':':
+            expectKey = false;
+            break;
+          case '/': {
+            const end = commentEnd(at);
+            if (end > offset) {
+              pos = at;
+              return null;
+            }
+            TOKENS.lastIndex = end;
+            break;
+          }
+        }
+        pos = TOKENS.lastIndex;
+        if (pos - snapshots[snapshots.length - 1].pos >= SNAPSHOT_EVERY) {
+          snapshots.push({ pos, stack: copyStack(stack), expectKey });
+        }
+      }
+    }
+
+    return { pathAt };
+  }
+
+  // jq syntax: .name, [2], and ["a b"] for keys that aren't identifiers.
+  function jqPath(parts) {
+    let path = '';
+    for (const part of parts) {
+      if (typeof part === 'number') path += '[' + part + ']';
+      else if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(part)) path += '.' + part;
+      else path += '[' + JSON.stringify(part) + ']';
+    }
+    return path.startsWith('.') ? path : '.' + path;
+  }
+
+  // MARK: - Find
+
+  // Matches past this many aren't highlighted or counted.
+  const FIND_LIMIT = 10000;
+  // Text that isn't part of the document: line numbers, prompts, diff
+  // markers, the outline, KaTeX's hidden MathML copy, closed <details>.
+  const FIND_SKIPPED = '.sg-chrome, .gutter, .nb-prompt, td.num, .marker, .toc, .katex-mathml, style, script, '
+    + '[hidden], details:not([open]) > :not(summary)';
+  // A match never runs from one of these into the next.
+  const FIND_BLOCKS = new Set(['P', 'DIV', 'PRE', 'LI', 'TD', 'TH', 'TR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+    'BLOCKQUOTE', 'TABLE', 'SECTION', 'ARTICLE', 'NAV', 'DT', 'DD', 'BR', 'HR', 'SUMMARY', 'FIGCAPTION', 'text']);
+  // WebKit has the CSS Custom Highlight API from Safari 17.2 (macOS 14.2).
+  // Before that only the current match shows, as the selection.
+  const highlightRegistry = typeof Highlight === 'function' && window.CSS && CSS.highlights ? CSS.highlights : null;
+
+  // Diff mode: the files and the tab on show. Find counts matches in every
+  // file and moves between tabs.
+  let diffFiles = null;
+
+  const find = {
+    bar: null,
+    input: null,
+    count: null,
+    open: false,
+    pattern: null,
+    index: null,
+    indexScope: null,
+    dirty: true,
+    matches: [],
+    capped: false,
+    current: -1,
+    fileCounts: null,
+    observer: null,
+    timer: 0,
+  };
+
+  function escapeRegExp(text) {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  // The searched text of `scope` as one string, plus where each text node
+  // starts in it. Block boundaries become NUL characters.
+  function buildIndex(scope) {
+    const nodes = [];
+    const starts = [];
+    const parts = [];
+    let length = 0;
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+        if (node.matches(FIND_SKIPPED)) return NodeFilter.FILTER_REJECT;
+        return FIND_BLOCKS.has(node.tagName) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      },
+    });
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.nodeType !== Node.TEXT_NODE) {
+        parts.push('\0');
+        length += 1;
+        continue;
+      }
+      nodes.push(node);
+      starts.push(length);
+      parts.push(node.data);
+      length += node.length;
+    }
+    return { text: parts.join(''), nodes, starts };
+  }
+
+  // Index of the text node holding character `offset`.
+  function nodeAt(index, offset) {
+    let low = 0;
+    let high = index.starts.length - 1;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if (index.starts[mid] <= offset) low = mid;
+      else high = mid - 1;
+    }
+    return low;
+  }
+
+  function staticRange(index, start, end) {
+    const first = nodeAt(index, start);
+    const last = nodeAt(index, end - 1);
+    return new StaticRange({
+      startContainer: index.nodes[first],
+      startOffset: start - index.starts[first],
+      endContainer: index.nodes[last],
+      endOffset: end - index.starts[last],
+    });
+  }
+
+  function liveRange(match) {
+    const range = document.createRange();
+    range.setStart(match.range.startContainer, match.range.startOffset);
+    range.setEnd(match.range.endContainer, match.range.endOffset);
+    return range;
+  }
+
+  function findScope() {
+    return diffFiles ? diffFiles.table() : document.body;
+  }
+
+  // Finds the pattern in the current scope: the page, or in diff mode the
+  // open file's table.
+  function collectMatches() {
+    const scope = findScope();
+    if (find.dirty || find.indexScope !== scope || !find.index) {
+      find.index = scope ? buildIndex(scope) : { text: '', nodes: [], starts: [] };
+      find.indexScope = scope;
+      find.dirty = false;
+    }
+    find.matches = [];
+    find.capped = false;
+    const pattern = find.pattern;
+    const text = find.index.text;
+    pattern.lastIndex = 0;
+    for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
+      if (find.matches.length === FIND_LIMIT) {
+        find.capped = true;
+        break;
+      }
+      const start = match.index;
+      const end = start + match[0].length;
+      find.matches.push({ start, end, range: staticRange(find.index, start, end) });
+    }
+  }
+
+  function countMatches(text, pattern) {
+    let count = 0;
+    pattern.lastIndex = 0;
+    while (pattern.exec(text)) count += 1;
+    return count;
+  }
+
+  // Matches in one diff file, counted over the same text its table shows.
+  function countInDiffFile(file, pattern) {
+    if (file.isBinary) return 0;
+    let count = 0;
+    for (const hunk of file.hunks) {
+      count += countMatches(hunkHeader(hunk), pattern);
+      for (const line of hunk.lines) {
+        count += countMatches(line.kind === 'noNewline' ? noNewlineText(line) : line.text, pattern);
+      }
+    }
+    return count;
+  }
+
+  // The next diff file after the open one, going `direction`, that has
+  // matches; -1 when no other file does.
+  function nextFileWithMatches(direction) {
+    const counts = find.fileCounts;
+    const total = counts.length;
+    for (let step = 1; step < total; step++) {
+      const index = ((diffFiles.current + direction * step) % total + total) % total;
+      if (counts[index]) return index;
+    }
+    return -1;
+  }
+
+  // The first match that isn't above the window, or the first of all.
+  function firstVisibleMatch() {
+    const matches = find.matches;
+    let low = 0;
+    let high = matches.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (liveRange(matches[mid]).getBoundingClientRect().bottom < 0) low = mid + 1;
+      else high = mid;
+    }
+    return low < matches.length ? low : 0;
+  }
+
+  // Searches for the field's text. `keep` stays at the current match, as
+  // when the page changed underneath; otherwise the first match from the
+  // top of the window becomes current.
+  function runFind(options) {
+    const keep = Boolean(options && options.keep);
+    const reveal = !options || options.reveal !== false;
+    const query = find.input.value;
+    const kept = keep ? find.matches[find.current] : null;
+    find.matches = [];
+    find.current = -1;
+    find.capped = false;
+    find.fileCounts = null;
+    find.pattern = query ? new RegExp(escapeRegExp(query), 'giu') : null;
+    if (!find.pattern) {
+      paintMatches();
+      updateCount();
+      return;
+    }
+    if (diffFiles) {
+      find.fileCounts = diffFiles.files.map(file => countInDiffFile(file, find.pattern));
+      if (!keep && !find.fileCounts[diffFiles.current]) {
+        const next = nextFileWithMatches(1);
+        if (next !== -1) diffFiles.show(next);
+      }
+    }
+    collectMatches();
+    if (find.matches.length) {
+      if (kept) {
+        const index = find.matches.findIndex(match => match.start >= kept.start);
+        find.current = index === -1 ? find.matches.length - 1 : index;
+      } else {
+        find.current = diffFiles ? 0 : firstVisibleMatch();
+      }
+    }
+    paintMatches();
+    updateCount();
+    if (reveal) revealMatch();
+  }
+
+  function step(delta) {
+    if (!find.pattern) return;
+    if (find.dirty) runFind({ keep: true, reveal: false });
+    const count = find.matches.length;
+    if (diffFiles && find.fileCounts) {
+      const leaving = count === 0 || (delta > 0 ? find.current >= count - 1 : find.current <= 0);
+      const next = leaving ? nextFileWithMatches(delta) : -1;
+      if (next !== -1) {
+        diffFiles.show(next);
+        collectMatches();
+        find.current = delta > 0 ? 0 : find.matches.length - 1;
+        paintMatches();
+        updateCount();
+        revealMatch(true);
+        return;
+      }
+    }
+    if (!count) return;
+    find.current = (find.current + delta + count) % count;
+    paintCurrent();
+    updateCount();
+    revealMatch(true);
+  }
+
+  function paintMatches() {
+    if (!highlightRegistry) return;
+    if (!find.matches.length) {
+      highlightRegistry.delete('sg-find');
+    } else {
+      const all = new Highlight();
+      for (const match of find.matches) all.add(match.range);
+      highlightRegistry.set('sg-find', all);
+    }
+    paintCurrent();
+  }
+
+  function paintCurrent() {
+    if (!highlightRegistry) return;
+    const match = find.matches[find.current];
+    if (!match) {
+      highlightRegistry.delete('sg-find-current');
+      return;
+    }
+    const current = new Highlight(match.range);
+    current.priority = 1;
+    highlightRegistry.set('sg-find-current', current);
+  }
+
+  function updateCount() {
+    let label = '';
+    if (find.pattern) {
+      let total = find.matches.length;
+      let position = find.current + 1;
+      if (find.fileCounts) {
+        // The open file's table may still be filling in; the counts from
+        // the patch are complete.
+        const counts = find.fileCounts;
+        const open = diffFiles.current;
+        total = 0;
+        let before = 0;
+        counts.forEach((count, index) => {
+          const shown = index === open ? Math.max(count, find.matches.length) : count;
+          total += shown;
+          if (index < open) before += shown;
+        });
+        position = find.current >= 0 ? before + find.current + 1 : 0;
+      }
+      label = total
+        ? position.toLocaleString() + ' of ' + total.toLocaleString() + (find.capped ? '+' : '')
+        : 'No matches';
+    }
+    find.count.textContent = label;
+    find.count.hidden = !label;
+  }
+
+  // Scrolls the current match into view: inside scrolling boxes first (code
+  // blocks, notebook cells), then the page, clear of the find bar, sticky
+  // tabs and the line numbers. `select` also selects it when there's no
+  // highlight API to show it with.
+  function revealMatch(select) {
+    const match = find.matches[find.current];
+    if (!match) return;
+    const range = liveRange(match);
+    if (select && !highlightRegistry) {
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    for (let box = range.startContainer.parentElement; box && box !== document.body; box = box.parentElement) {
+      const scrollsX = box.scrollWidth > box.clientWidth;
+      const scrollsY = box.scrollHeight > box.clientHeight;
+      if (!scrollsX && !scrollsY) continue;
+      const style = getComputedStyle(box);
+      const rect = range.getBoundingClientRect();
+      const frame = box.getBoundingClientRect();
+      if (scrollsX && /auto|scroll/.test(style.overflowX) && (rect.left < frame.left || rect.right > frame.right)) {
+        box.scrollLeft += rect.left - frame.left - (frame.width - rect.width) / 2;
+      }
+      if (scrollsY && /auto|scroll/.test(style.overflowY) && (rect.top < frame.top || rect.bottom > frame.bottom)) {
+        box.scrollTop += rect.top - frame.top - (frame.height - rect.height) / 2;
+      }
+    }
+    const rect = range.getBoundingClientRect();
+    let top = find.bar.getBoundingClientRect().bottom + 8;
+    const tabs = document.querySelector('.diff-tabs');
+    if (tabs) top = Math.max(top, tabs.getBoundingClientRect().bottom + 8);
+    const bottom = root.clientHeight - 8;
+    const gutter = document.querySelector('.code-view .gutter');
+    const left = gutter ? gutter.getBoundingClientRect().right + 8 : 8;
+    const right = root.clientWidth - 8;
+    const dx = rect.left < left || rect.right > right ? rect.left - (left + right - rect.width) / 2 : 0;
+    const dy = rect.top < top || rect.bottom > bottom ? rect.top - (top + bottom - rect.height) / 2 : 0;
+    if (dx || dy) window.scrollBy(dx, dy);
+  }
+
+  function isChrome(node) {
+    const owner = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+    return Boolean(owner && owner.closest('.sg-chrome'));
+  }
+
+  function onlyTouchesChrome(record) {
+    if (isChrome(record.target)) return true;
+    if (record.type !== 'childList') return false;
+    const changed = Array.from(record.addedNodes).concat(Array.from(record.removedNodes));
+    return changed.length > 0 && changed.every(isChrome);
+  }
+
+  // While the bar is open, a page that's still rendering (highlighting,
+  // more rows) or a switched diff tab is searched again.
+  function watchPage() {
+    if (!find.observer) {
+      find.observer = new MutationObserver(records => {
+        if (records.every(onlyTouchesChrome)) return;
+        find.dirty = true;
+        if (find.timer) return;
+        find.timer = setTimeout(() => {
+          find.timer = 0;
+          if (find.open && find.dirty && find.pattern) runFind({ keep: true, reveal: false });
+        }, 200);
+      });
+    }
+    find.observer.observe(document.body, {
+      childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open'],
+    });
+  }
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function iconButton(className, label, pathData, action) {
+    const button = element('button', 'sg-icon ' + className);
+    button.type = 'button';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', pathData);
+    svg.append(path);
+    button.append(svg);
+    // Clicking a button leaves the keyboard focus in the find field.
+    button.addEventListener('mousedown', event => event.preventDefault());
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      action();
+    });
+    return button;
+  }
+
+  const MAGNIFIER = 'M7 2.75a4.25 4.25 0 1 0 0 8.5a4.25 4.25 0 1 0 0-8.5ZM10.25 10.25l3.25 3.25';
+
+  function buildFindBar() {
+    const bar = element('div', 'sg-find sg-chrome');
+    bar.hidden = true;
+    bar.setAttribute('role', 'search');
+    const field = element('div', 'sg-find-field');
+    const input = element('input');
+    input.type = 'text';
+    input.placeholder = 'Find';
+    input.spellcheck = false;
+    input.autocomplete = 'off';
+    input.setAttribute('aria-label', 'Find in preview');
+    const count = element('span', 'sg-find-count');
+    count.hidden = true;
+    count.setAttribute('aria-live', 'polite');
+    field.append(input, count);
+    const done = element('button', 'sg-find-done', 'Done');
+    done.type = 'button';
+    done.addEventListener('click', closeFind);
+    bar.append(
+      field,
+      iconButton('sg-find-previous', 'Previous', 'M4 10l4-4 4 4', () => step(-1)),
+      iconButton('sg-find-next', 'Next', 'M4 6l4 4 4-4', () => step(1)),
+      done,
+    );
+    let typing = 0;
+    input.addEventListener('input', () => {
+      // Large pages are searched once typing pauses.
+      clearTimeout(typing);
+      if (find.index && find.index.text.length > 500000) typing = setTimeout(() => runFind(), 120);
+      else runFind();
+    });
+    input.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      step(event.shiftKey ? -1 : 1);
+    });
+    document.body.append(bar);
+    find.bar = bar;
+    find.input = input;
+    find.count = count;
+  }
+
+  function openFind() {
+    if (!find.bar) buildFindBar();
+    if (!find.open) {
+      // Text selected on the page becomes the search, as in Safari.
+      const selected = String(window.getSelection());
+      if (selected.trim() && selected.length <= 200 && !selected.includes('\n')) find.input.value = selected;
+      find.open = true;
+      find.bar.hidden = false;
+      root.dataset.finding = '';
+      find.dirty = true;
+      watchPage();
+      runFind();
+    }
+    find.input.focus();
+    find.input.select();
+  }
+
+  function closeFind() {
+    if (!find.open) return;
+    find.open = false;
+    find.bar.hidden = true;
+    delete root.dataset.finding;
+    find.observer.disconnect();
+    clearTimeout(find.timer);
+    find.timer = 0;
+    find.matches = [];
+    find.current = -1;
+    find.index = null;
+    if (highlightRegistry) {
+      highlightRegistry.delete('sg-find');
+      highlightRegistry.delete('sg-find-current');
+    }
+    if (document.activeElement === find.input) find.input.blur();
+  }
+
+  function handleFindKeys(event) {
+    const command = event.metaKey && !event.ctrlKey && !event.altKey;
+    const key = event.key.toLowerCase();
+    if (command && key === 'f' && !event.shiftKey) {
+      event.preventDefault();
+      openFind();
+    } else if (command && key === 'g') {
+      event.preventDefault();
+      if (find.open) step(event.shiftKey ? -1 : 1);
+      else openFind();
+    } else if (event.key === 'Escape' && find.open) {
+      event.preventDefault();
+      closeFind();
+    }
+  }
+
+  // Copy (code mode) and Find, in the top corner while the pointer is over
+  // the page. Quick Look doesn't always pass ⌘F through to the preview.
+  function buildToolbar() {
+    const bar = element('div', 'sg-toolbar sg-chrome');
+    if (fileText !== null) bar.append(copyButton(() => fileText));
+    bar.append(iconButton('sg-find-button', 'Find', MAGNIFIER, openFind));
+    document.body.append(bar);
+    document.addEventListener('keydown', handleFindKeys, true);
+  }
+
   // MARK: - Start
+
+  function imageSettled(image) {
+    if (image.complete || image.loading === 'lazy') return null;
+    return new Promise(resolve => {
+      image.addEventListener('load', resolve, { once: true });
+      image.addEventListener('error', resolve, { once: true });
+    });
+  }
+
+  // Marks the page rendered once highlighting, diagrams, images and fonts
+  // are all done. Rendering work can queue more work, so the set is
+  // checked again until it stays empty.
+  async function settle() {
+    await pageLoaded;
+    while (work.size) await Promise.all(Array.from(work));
+    await Promise.all(Array.from(document.images, imageSettled));
+    // Lay the page out so the fonts it uses (KaTeX's) have been requested.
+    void document.body.offsetHeight;
+    await nextTask();
+    await document.fonts.ready;
+    root.dataset.rendered = '1';
+  }
 
   const renderers = { code: renderCode, markdown: renderMarkdown, diff: renderDiff, notebook: renderNotebook, mermaid: renderMermaid };
   const render = renderers[payload.mode] || renderCode;
@@ -1437,5 +2252,10 @@
   if (usesMarkdown) loadStyle('vendor/katex/katex.min.css');
   Promise.all([domReady].concat(needed.map(loadScript)))
     .then(() => render(payload))
-    .catch(error => domReady.then(() => showPlain(payload.text, error)));
+    .catch(error => domReady.then(() => showPlain(payload.text, error)))
+    .then(() => {
+      if (interactive) buildToolbar();
+      return settle();
+    })
+    .catch(error => console.error(error));
 })();

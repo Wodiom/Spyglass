@@ -741,6 +741,167 @@ table.diff tr.eof .marker { font-style: normal; }
   .nb-prompt { display: none; }
 }
 
+/* Find, copy buttons and the copied-path toast. None of it is drawn in
+   thumbnails, which never create it. */
+
+.sg-chrome {
+  font: 12px/1.3 var(--sans);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.sg-copy,
+.sg-find-done {
+  padding: 2px 8px;
+  font: 11px/16px var(--sans);
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  cursor: default;
+}
+.sg-copy:hover,
+.sg-find-done:hover { color: var(--fg); }
+.sg-copy:active,
+.sg-find-done:active { background: var(--subtle-bg); }
+.sg-copy.copied { color: var(--accent); }
+
+.sg-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  cursor: default;
+}
+.sg-icon:hover { color: var(--fg); background: var(--subtle-bg); }
+.sg-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Copy buttons on code blocks show while the pointer is over the block. */
+.markdown-body .code-block { position: relative; margin: 0 0 16px; }
+.markdown-body .code-block > pre { margin: 0; }
+.nb-input { position: relative; }
+.code-block > .sg-copy,
+.nb-input > .sg-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.code-block:hover > .sg-copy,
+.nb-input:hover > .sg-copy,
+.code-block > .sg-copy:focus-visible,
+.nb-input > .sg-copy:focus-visible,
+.sg-copy.copied { opacity: 1; }
+
+/* Copy file and Find, top right, while the pointer is over the page. */
+.sg-toolbar,
+.sg-find {
+  position: fixed;
+  top: 8px;
+  right: 14px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+.sg-toolbar { opacity: 0; transition: opacity 0.15s; }
+:root:hover .sg-toolbar,
+.sg-toolbar:focus-within { opacity: 1; }
+:root[data-finding] .sg-toolbar { display: none; }
+.sg-find { z-index: 11; padding: 4px; }
+.sg-find[hidden] { display: none; }
+
+.sg-find-field {
+  display: flex;
+  align-items: center;
+  width: 230px;
+  height: 22px;
+  padding: 0 6px 0 7px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+.sg-find-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.sg-find-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font: 12px var(--sans);
+  color: var(--fg);
+  background: none;
+  border: 0;
+  outline: none;
+}
+.sg-find-count {
+  flex: none;
+  padding-left: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sg-find-done { margin-left: 2px; }
+
+::highlight(sg-find) { background-color: rgba(255, 213, 0, 0.42); color: inherit; }
+::highlight(sg-find-current) { background-color: #ff9632; color: #1f2328; }
+
+/* JSON keys copy their path when clicked. */
+.json-paths .hljs-attr { cursor: pointer; }
+.json-paths .hljs-attr:hover { text-decoration: underline; text-decoration-color: var(--faint); }
+
+.sg-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 12;
+  max-width: min(560px, calc(100vw - 48px));
+  padding: 6px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+  opacity: 0;
+  transform: translate(-50%, 4px);
+  transition: opacity 0.15s, transform 0.15s;
+  pointer-events: none;
+}
+.sg-toast.visible { opacity: 1; transform: translate(-50%, 0); }
+
+/* Thumbnails are built without diff tabs or the outline; this drops the
+   notebook's expand buttons too. */
+:root[data-thumbnail] .nb-toggle { display: none; }
+
 /* 3D models (model.html): the canvas fills the page, and the status line
    sits over it while the model loads or in place of one that can't be shown. */
 

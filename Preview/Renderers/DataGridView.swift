@@ -143,7 +143,7 @@ final class DataGridView: NSScrollView, NSTableViewDataSource, NSTableViewDelega
     /// Display order: row indices into `data.rows`.
     private var order: [Int]
     private var sortTask: Task<Void, Never>?
-    private let table = NSTableView()
+    private let table = GridTableView()
 
     private static let bodyFont = NSFont.systemFont(ofSize: GridStyle.fontSize)
     private static let monoFont = NSFont.monospacedSystemFont(ofSize: GridStyle.monoFontSize, weight: .regular)
@@ -174,6 +174,7 @@ final class DataGridView: NSScrollView, NSTableViewDataSource, NSTableViewDelega
         table.allowsMultipleSelection = true
         table.dataSource = self
         table.delegate = self
+        table.copyRows = { [weak self] in self?.copySelectedRows() ?? false }
 
         documentView = table
         hasVerticalScroller = true
@@ -228,6 +229,28 @@ final class DataGridView: NSScrollView, NSTableViewDataSource, NSTableViewDelega
             self.order = sorted
             self.table.reloadData()
         }
+    }
+
+    /// Puts the selected rows on the clipboard as tab-separated text, in the
+    /// row order and column arrangement on screen. Tabs and line breaks
+    /// inside a value become spaces so each row stays one line. False when
+    /// nothing is selected.
+    private func copySelectedRows() -> Bool {
+        let selected = table.selectedRowIndexes
+        guard !selected.isEmpty else { return false }
+        let columns = table.tableColumns.compactMap { Int($0.identifier.rawValue) }
+        let text = selected.map { row in
+            let cells = data.rows[order[row]]
+            return columns.map { column in
+                guard column < cells.count else { return "" }
+                return String(cells[column].displayText.map { $0 == "\t" || $0.isNewline ? " " : $0 })
+            }.joined(separator: "\t")
+        }.joined(separator: "\n")
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        pasteboard.setString(text, forType: .tabularText)
+        return true
     }
 
     /// Single-cell configuration, shared by every column.
@@ -296,6 +319,31 @@ extension DataGridView {
             grid.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
         return container
+    }
+}
+
+/// The grid's table, with Copy for the selected rows.
+private final class GridTableView: NSTableView {
+    var copyRows: (() -> Bool)?
+
+    @objc func copy(_ sender: Any?) {
+        if copyRows?() != true { NSSound.beep() }
+    }
+
+    // ⌘C is handled here as well, in case no Edit menu turns it into copy:
+    // for the preview.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if window?.firstResponder === self,
+           event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           event.charactersIgnoringModifiers == "c" {
+            return copyRows?() == true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(copy(_:)) { return !selectedRowIndexes.isEmpty }
+        return super.validateUserInterfaceItem(item)
     }
 }
 

@@ -34,6 +34,9 @@ struct WebPayload: Encodable, Sendable {
     var notebook: Notebook?
     /// Model mode (`model.html`): the model's URL on `ModelRenderer.scheme`.
     var modelURL: String?
+    /// Static render for a thumbnail: the page leaves out find, copy and
+    /// other interactive chrome.
+    var thumbnail = false
 
     init(mode: Mode, settings: PreviewSettings) {
         self.mode = mode
@@ -95,6 +98,9 @@ enum WebRenderer {
         }
         for (scheme, handler) in schemeHandlers {
             configuration.setURLSchemeHandler(handler, forURLScheme: scheme)
+        }
+        if !payload.thumbnail {
+            configuration.userContentController.add(ClipboardWriter(), name: ClipboardWriter.name)
         }
 
         let view = PreviewWebView(frame: NSRect(x: 0, y: 0, width: 900, height: 700), configuration: configuration)
@@ -176,6 +182,23 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         log.error("Web content process ended")
         finishLoading(RenderError.unsupported("the web content process ended"))
+    }
+}
+
+/// Receives the page's Copy buttons and copied JSON paths and puts the text
+/// on the clipboard, as plain text.
+@MainActor
+final class ClipboardWriter: NSObject, WKScriptMessageHandler {
+
+    /// `window.webkit.messageHandlers.copy` in the page.
+    static let name = "copy"
+
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let text = message.body as? String else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
     }
 }
 
