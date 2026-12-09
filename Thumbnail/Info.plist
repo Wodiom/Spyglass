@@ -28,7 +28,9 @@
         <string>$(PRODUCT_MODULE_NAME).ThumbnailProvider</string>
         <key>NSExtensionAttributes</key>
         <dict>
-            <!-- Google stub types only (WorkspaceType.uti). -->
+            <!-- Google stub types (WorkspaceType.uti), then the formats
+                 ThumbnailRenderer.supports, each UTI Preview/Info.plist claims
+                 for them. Quick Look matches exact UTIs only. -->
             <key>QLSupportedContentTypes</key>
             <array>
                 <string>com.spyglass.doc</string>
@@ -37,6 +39,61 @@
                 <string>com.spyglass.drawing</string>
                 <string>com.spyglass.form</string>
                 <string>com.spyglass.site</string>
+                <!-- Markdown, R Markdown, Quarto, TextBundle -->
+                <string>net.daringfireball.markdown</string>
+                <string>public.markdown</string>
+                <string>com.spyglass.markdown</string>
+                <string>com.spyglass.mdx</string>
+                <string>com.looq.markdown</string>
+                <string>com.looq.mdx</string>
+                <string>com.looq.mkd</string>
+                <string>net.ia.markdown</string>
+                <string>io.typora.markdown</string>
+                <string>com.unknown.md</string>
+                <string>com.looq.rmd</string>
+                <string>com.looq.qmd</string>
+                <string>com.spyglass.rmd</string>
+                <string>com.spyglass.qmd</string>
+                <string>org.textbundle.package</string>
+                <!-- Jupyter notebooks and Mermaid -->
+                <string>com.spyglass.ipynb</string>
+                <string>com.spyglass.mermaid</string>
+                <!-- glTF models -->
+                <string>org.khronos.gltf</string>
+                <string>org.khronos.glb</string>
+                <!-- EPUB covers -->
+                <string>org.idpf.epub-container</string>
+                <string>com.apple.ibooks.epub</string>
+                <!-- Design files' embedded previews -->
+                <string>com.spyglass.procreate</string>
+                <string>com.spyglass.afdesign</string>
+                <string>com.spyglass.afphoto</string>
+                <string>com.spyglass.afpub</string>
+                <string>com.spyglass.affinity</string>
+                <string>com.spyglass.sketch</string>
+                <string>com.bohemiancoding.sketch.drawing.single</string>
+                <string>com.spyglass.clip</string>
+                <string>com.spyglass.kra</string>
+                <string>com.spyglass.ora</string>
+                <string>com.spyglass.fig</string>
+                <!-- Video frames (containers AVFoundation can't open) -->
+                <string>org.matroska.mkv</string>
+                <string>org.videolan.mkv</string>
+                <string>org.webmproject.webm</string>
+                <string>public.avi</string>
+                <string>com.adobe.flash.video</string>
+                <!-- Comic book covers -->
+                <string>com.spyglass.cbz</string>
+                <string>com.spyglass.cbr</string>
+                <string>com.spyglass.cb7</string>
+                <string>com.spyglass.cbt</string>
+                <string>cx.c3.cbz-archive</string>
+                <string>cx.c3.cbr-archive</string>
+                <string>cx.c3.cb7-archive</string>
+                <string>cx.c3.cbt-archive</string>
+                <!-- iOS app icons -->
+                <string>com.apple.itunes.ipa</string>
+                <string>com.looq.ipa</string>
             </array>
             <key>QLThumbnailMinimumDimension</key>
             <integer>0</integer>

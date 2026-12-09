@@ -130,11 +130,18 @@ targets:
       - target: SpyglassKit
       - sdk: libarchive.tbd
 
-  # Finder thumbnails for Google stubs, drawn from the cached Drive PDF.
+  # Finder thumbnails: Google stubs from the cached Drive PDF, and the
+  # formats Spyglass previews, drawn by the preview's own renderers (web
+  # views for Markdown, notebooks, Mermaid and glTF).
   SpyglassThumbnail:
     type: app-extension
     platform: macOS
-    sources: [Thumbnail]
+    templates: [WebPreviewResources]
+    sources:
+      - path: Thumbnail
+      - path: Preview/Rendering
+      - path: Preview/Renderers
+      - path: Preview/Web/WebRenderer.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.spyglass.app.thumbnail
@@ -154,6 +161,7 @@ targets:
     templates: [WebPreviewResources]
     sources:
       - path: Tools/PreviewHarness
+      - path: Thumbnail/ThumbnailRenderer.swift
       - path: Preview/Rendering
       - path: Preview/Renderers
         optional: true

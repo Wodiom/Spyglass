@@ -2,15 +2,29 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- Reads the stub it is asked about and the PDF cache in the App Group
-         (same team-prefixed group as the preview extension). -->
+    <!-- Reads the file it is asked about, the PDF cache, license and
+         settings in the App Group (same team-prefixed group as the preview
+         extension). -->
     <key>com.apple.security.app-sandbox</key>
     <true/>
     <key>com.apple.security.files.user-selected.read-only</key>
     <true/>
+    <!-- WebKit's helper processes don't start in a sandbox without it, even
+         for local pages. The thumbnail web view loads nothing from the
+         network: the shell's CSP and the navigation lock block every load. -->
+    <key>com.apple.security.network.client</key>
+    <true/>
     <key>com.apple.security.application-groups</key>
     <array>
         <string>V8K8L3ZSD5.com.spyglass.shared</string>
+    </array>
+    <!-- Read-only access beyond the file itself, as in the preview
+         extension: a glTF model's buffers and textures, and images beside a
+         Markdown file or notebook. The web view blocks every network load,
+         so nothing read leaves. -->
+    <key>com.apple.security.temporary-exception.files.absolute-path.read-only</key>
+    <array>
+        <string>/</string>
     </array>
 </dict>
 </plist>

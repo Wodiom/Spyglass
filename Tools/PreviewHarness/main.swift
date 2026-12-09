@@ -5,6 +5,11 @@
 // routing and sandbox behavior.
 //
 //   PreviewHarness [--dark|--light] [--size WxH] [--wait SECONDS] [--code-size PT] --out DIR FILE...
+//   PreviewHarness --thumbnail [--size WxH] --out DIR FILE...
+//
+// --thumbnail draws Finder thumbnails instead, through the thumbnail
+// extension's ThumbnailRenderer, at --size points (default 256x256) and 2x.
+// It skips the extension's license and settings checks.
 
 import AppKit
 import WebKit
@@ -17,6 +22,8 @@ var wait = 1.5
 var outDir = URL(fileURLWithPath: "/tmp/spyglass-harness", isDirectory: true)
 var files: [URL] = []
 var codeSize: Double?
+var thumbnailMode = false
+var sizeGiven = false
 while !args.isEmpty {
     let arg = args.removeFirst()
     switch arg {
@@ -24,9 +31,10 @@ while !args.isEmpty {
     case "--light": appearanceName = .aqua
     case "--size":
         let parts = args.removeFirst().split(separator: "x").compactMap { Double($0) }
-        if parts.count == 2 { size = NSSize(width: parts[0], height: parts[1]) }
+        if parts.count == 2 { size = NSSize(width: parts[0], height: parts[1]); sizeGiven = true }
     case "--wait": wait = Double(args.removeFirst()) ?? wait
     case "--code-size": codeSize = Double(args.removeFirst())
+    case "--thumbnail": thumbnailMode = true
     case "--out": outDir = URL(fileURLWithPath: args.removeFirst(), isDirectory: true)
     default: files.append(URL(fileURLWithPath: arg).standardizedFileURL)
     }
@@ -80,8 +88,50 @@ func snapshot(_ view: NSView) async -> NSBitmapImageRep? {
     return rep
 }
 
+/// Draws each file's thumbnail the way the thumbnail extension hands it to
+/// Quick Look, at `maximumSize` points and 2x, and writes it to a PNG.
+@MainActor
+func writeThumbnails(maximumSize: CGSize, settings: PreviewSettings) async {
+    let scale: CGFloat = 2
+    for url in files {
+        let uti = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType?.identifier
+        let name = url.lastPathComponent
+        guard let kind = PreviewKind.route(filename: name, uti: uti), ThumbnailRenderer.supports(kind) else {
+            print("\(name)\tNO-THUMBNAIL-KIND")
+            continue
+        }
+        let started = Date()
+        let pixels = CGSize(width: maximumSize.width * scale, height: maximumSize.height * scale)
+        guard let thumbnail = await ThumbnailRenderer.thumbnail(for: url, kind: kind, maximumPixelSize: pixels,
+                                                                settings: settings) else {
+            print("\(name)\tkind=\(kind)\tDECLINED")
+            continue
+        }
+        let elapsed = Date().timeIntervalSince(started)
+        let size = thumbnail.contextSize(fitting: maximumSize)
+        guard let context = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale),
+                                      bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { continue }
+        context.scaleBy(x: scale, y: scale)
+        thumbnail.draw(in: context, size: size)
+        let out = outDir.appendingPathComponent("\(name)-thumbnail.png")
+        if let image = context.makeImage(),
+           let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+            try? png.write(to: out)
+            print(String(format: "%@\tkind=%@\tready=%.2fs\t%dx%d px\t%@", name, "\(kind)", elapsed,
+                         image.width, image.height, out.path))
+        }
+        fflush(stdout)
+    }
+}
+
 Task { @MainActor in
     try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+    if thumbnailMode {
+        await writeThumbnails(maximumSize: sizeGiven ? size : CGSize(width: 256, height: 256),
+                              settings: PreviewSettings())
+        exit(0)
+    }
     // Default settings, so renders don't depend on this Mac's saved preferences.
     var settings = PreviewSettings()
     if let codeSize { settings.codeFontSize = codeSize }
