@@ -1,0 +1,17 @@
+[Script Info]
+Title: The Lighthouse, episode 3
+ScriptType: v4.00+
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour
+Style: Default,Arial,48,&H00FFFFFF
+Style: Sign,Arial,36,&H0000FFFF
+Style: Song,Georgia,40,&H00FFFFFF
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:02.00,0:00:04.50,Default,Mara,0,0,0,,Is the light still on?
+Dialogue: 0,0:00:05.00,0:00:07.80,Default,Tom,0,0,0,,It hasn't gone out in forty years,\Nand it won't tonight.
+Dialogue: 1,0:00:06.00,0:00:09.00,Sign,,0,0,0,,{\an8\pos(640,80)}KEEP OUT
+Dialogue: 0,0:00:10.00,0:00:14.00,Song,,0,0,0,,{\i1}Over the water, under the moon{\i0}
+Dialogue: 0,0:00:14.50,0:00:17.00,Default,Mara,0,0,0,,Then why do you look so worried?

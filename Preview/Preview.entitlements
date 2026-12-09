@@ -26,6 +26,13 @@
     <array>
         <string>/</string>
     </array>
+    <!-- Video previews play their sound through AVSampleBufferAudioRenderer,
+         which can't be created unless it can reach CoreMedia's routing
+         service. -->
+    <key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
+    <array>
+        <string>com.apple.coremedia.routingcontext.xpc</string>
+    </array>
     <key>keychain-access-groups</key>
     <array>
         <string>$(AppIdentifierPrefix)com.spyglass.shared</string>

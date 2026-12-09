@@ -343,6 +343,38 @@
                 <string>com.pugjs.pug-source</string>
                 <string>org.shopify.liquid-source</string>
                 <string>org.soliditylang.solidity-source</string>
+                <string>org.matroska.mkv</string>
+                <string>org.matroska.mka</string>
+                <string>com.spyglass.ass</string>
+                <string>com.spyglass.ssa</string>
+                <string>com.spyglass.csr</string>
+                <string>com.spyglass.cbz</string>
+                <string>com.spyglass.cbr</string>
+                <string>com.spyglass.cb7</string>
+                <string>com.spyglass.cbt</string>
+                <string>com.spyglass.procreate</string>
+                <string>com.spyglass.afdesign</string>
+                <string>com.spyglass.afphoto</string>
+                <string>com.spyglass.afpub</string>
+                <string>com.spyglass.affinity</string>
+                <string>com.spyglass.sketch</string>
+                <string>com.spyglass.clip</string>
+                <string>com.spyglass.kra</string>
+                <string>com.spyglass.ora</string>
+                <string>com.spyglass.fig</string>
+                <string>org.videolan.mkv</string>
+                <string>org.webmproject.webm</string>
+                <string>public.avi</string>
+                <string>com.adobe.flash.video</string>
+                <string>public.x509-certificate</string>
+                <string>com.rsa.pkcs-12</string>
+                <string>cx.c3.cbz-archive</string>
+                <string>cx.c3.cbr-archive</string>
+                <string>cx.c3.cb7-archive</string>
+                <string>cx.c3.cbt-archive</string>
+                <string>com.bohemiancoding.sketch.drawing.single</string>
+                <string>public.log</string>
+                <string>com.spyglass.p7b</string>
             </array>
         </dict>
     </dict>

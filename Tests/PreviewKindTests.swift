@@ -79,6 +79,111 @@ final class PreviewKindTests: XCTestCase {
         XCTAssertEqual(PreviewKind.parquet.group, .data)
         XCTAssertEqual(PreviewKind.epub.group, .ebook)
         XCTAssertEqual(PreviewKind.model3d.group, .model3d)
+        XCTAssertEqual(PreviewKind.media(.avi).group, .media)
+        XCTAssertEqual(PreviewKind.subtitles(.srt).group, .media)
+        XCTAssertEqual(PreviewKind.design(.krita).group, .design)
+        XCTAssertEqual(PreviewKind.comic(.rar).group, .ebook)
+        XCTAssertEqual(PreviewKind.log.group, .devtext)
+        XCTAssertEqual(PreviewKind.env.group, .devtext)
+        XCTAssertEqual(PreviewKind.certificate.group, .devtext)
+    }
+
+    func testRoutesMediaDesignComicAndDevFiles() {
+        let cases: [(String, String?, PreviewKind)] = [
+            ("Movie.MKV", nil, .media(.matroska)),
+            ("clip.webm", "org.webmproject.webm", .media(.matroska)),
+            ("old.avi", nil, .media(.avi)),
+            ("stream.flv", nil, .media(.flv)),
+            ("x", "org.videolan.mkv", .media(.matroska)),
+            ("Movie.en.srt", "com.spyglass.source.srt", .subtitles(.srt)),
+            ("captions.vtt", nil, .subtitles(.webvtt)),
+            ("styled.ssa", nil, .subtitles(.ass)),
+            ("Sketchbook.procreate", nil, .design(.procreate)),
+            ("logo.afdesign", nil, .design(.affinity)),
+            ("x", "com.bohemiancoding.sketch.drawing.single", .design(.sketch)),
+            ("Issue 01.cbr", nil, .comic(.rar)),
+            ("x", "cx.c3.cbz-archive", .comic(.zip)),
+            ("server.log", "com.apple.log", .log),
+            (".env", nil, .env),
+            (".env.production", nil, .env),
+            ("staging.env", "com.spyglass.source.bash", .env),
+            ("chain.pem", "public.x509-certificate", .certificate),
+            ("identity.p12", nil, .certificate),
+            ("x", "com.spyglass.csr", .certificate),
+        ]
+        for (name, uti, kind) in cases {
+            XCTAssertEqual(PreviewKind.route(filename: name, uti: uti), kind, name)
+        }
+    }
+
+    func testRoutesNewFormats() {
+        let cases: [(String, String?, PreviewKind)] = [
+            ("analysis.ipynb", nil, .notebook),
+            ("events.jsonl", nil, .jsonLines),
+            ("events.ndjson", nil, .jsonLines),
+            ("data.xz", nil, .archive(.xz)),
+            ("src.tar.xz", nil, .archive(.xz)),
+            ("src.txz", nil, .archive(.xz)),
+            ("app.jar", nil, .archive(.zip)),
+            ("site.war", nil, .archive(.zip)),
+            ("app.apk", nil, .archive(.zip)),
+            ("pkg-1.0-py3-none-any.whl", nil, .archive(.zip)),
+            ("Lib.1.0.nupkg", nil, .archive(.zip)),
+            ("ext.vsix", nil, .archive(.zip)),
+            ("addon.xpi", nil, .archive(.zip)),
+            ("ubuntu.iso", nil, .archive(.iso)),
+            ("linux.torrent", nil, .torrent),
+            ("Wifi.mobileconfig", nil, .structured(.plist)),
+            ("libz.dylib", nil, .binary),
+            ("libfoo.so", nil, .binary),
+            ("main.o", nil, .binary),
+            ("libfoo.a", nil, .binary),
+            ("mytool", "public.unix-executable", .binary),
+            ("Sparkle.framework", nil, .bundle(.framework)),
+            ("Home.url", nil, .webloc),
+            ("Home.inetloc", nil, .webloc),
+            ("Notes.fileloc", nil, .webloc),
+            ("analysis.Rmd", nil, .markdown),
+            ("report.qmd", nil, .markdown),
+            ("Draft.textbundle", "org.textbundle.package", .markdown),
+            ("flow.mermaid", nil, .mermaid),
+            ("Localizable.stringsdict", nil, .structured(.plist)),
+            ("config.json5", nil, .structured(.json)),
+            ("site.webmanifest", nil, .structured(.json)),
+            ("Localizable.xcstrings", nil, .stringCatalog),
+            ("session.har", nil, .har),
+            ("ext.crx", nil, .archive(.zip)),
+            ("src.7z", nil, .archive(.sevenZip)),
+            ("src.rar", nil, .archive(.rar)),
+            ("setup.cab", nil, .archive(.cab)),
+            ("old.lzh", nil, .archive(.lha)),
+            ("initrd.cpio", nil, .archive(.cpio)),
+            ("Payload.xar", nil, .archive(.xar)),
+            ("tool_1.0_amd64.deb", nil, .archive(.deb)),
+            ("tool-1.0-1.x86_64.rpm", nil, .archive(.rpm)),
+            ("Kit.xcframework", nil, .bundle(.xcframework)),
+            ("App 2026-10-20.xcarchive", nil, .bundle(.xcarchive)),
+            ("App.app.dSYM", nil, .bundle(.dsym)),
+            ("Widget.appex", nil, .bundle(.plugin)),
+            ("Driver.kext", nil, .bundle(.plugin)),
+            ("Flipper.prefPane", nil, .bundle(.plugin)),
+            ("model.safetensors", nil, .tensors(.safetensors)),
+            ("llama-3-8b.Q4_K_M.gguf", nil, .tensors(.gguf)),
+            ("weights.npy", nil, .tensors(.npy)),
+            ("weights.npz", nil, .tensors(.npz)),
+            ("events.parquet", nil, .parquet),
+            ("app.wasm", nil, .wasm),
+            ("Novel.epub", nil, .epub),
+            ("scene.gltf", nil, .model3d),
+            ("scene.glb", nil, .model3d),
+            ("main.go", nil, .code(language: "go")),
+            ("lib.rs", nil, .code(language: "rust")),
+            ("Module.vb", nil, .code(language: "vbnet")),
+            ("Token.sol", nil, .code(language: "plaintext")),
+        ]
+        for (name, uti, kind) in cases {
+            XCTAssertEqual(PreviewKind.route(filename: name, uti: uti), kind, name)
+        }
     }
 
     /// A folder is a folder whatever its name looks like.

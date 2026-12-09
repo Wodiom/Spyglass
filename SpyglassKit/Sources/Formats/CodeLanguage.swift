@@ -69,12 +69,11 @@ public enum CodeLanguage {
         "cmake": "cmake", "mk": "makefile", "mak": "makefile",
         "dockerfile": "dockerfile", "nginxconf": "nginx",
         // Config-like text that has no structured parser
-        "ini": "ini", "cfg": "ini", "conf": "ini", "properties": "properties", "env": "bash",
-        "log": "accesslog",
+        "ini": "ini", "cfg": "ini", "conf": "ini", "properties": "properties",
         "xcconfig": "ini", "entitlements": "xml", "pbxproj": "plaintext",
         "strings": "plaintext", "storyboard": "xml", "xib": "xml", "rss": "xml",
         "rst": "plaintext", "adoc": "asciidoc", "asciidoc": "asciidoc", "org": "plaintext",
-        "srt": "plaintext", "vtt": "plaintext", "nfo": "plaintext",
+        "nfo": "plaintext",
         "vb": "vbnet", "vbs": "vbscript", "qml": "qml", "vala": "vala", "scad": "openscad",
         // No bundled grammar: shown as plain code; Razor and Liquid are mostly HTML.
         "sol": "plaintext", "pug": "plaintext", "bicep": "plaintext",

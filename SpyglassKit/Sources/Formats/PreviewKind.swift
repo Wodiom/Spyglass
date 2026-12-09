@@ -3,7 +3,7 @@ import Foundation
 /// A family of formats the user can switch off as a unit in Settings.
 public enum FormatGroup: String, CaseIterable, Codable, Sendable {
     case markdown, notebook, code, structured, diff, table, sqlite, archive, bundle, binary, folder,
-         data, ebook, model3d
+         data, ebook, model3d, media, design, devtext
 
     public var displayName: String {
         switch self {
@@ -21,6 +21,9 @@ public enum FormatGroup: String, CaseIterable, Codable, Sendable {
         case .data:       return "Parquet, NumPy, safetensors, GGUF"
         case .ebook:      return "EPUB books"
         case .model3d:    return "glTF 3D models"
+        case .media:      return "MKV, WebM, AVI, FLV video and subtitles"
+        case .design:     return "Procreate, Affinity, Sketch, Krita and other design files"
+        case .devtext:    return "Logs, .env files and certificates"
         }
     }
 
@@ -41,6 +44,9 @@ public enum FormatGroup: String, CaseIterable, Codable, Sendable {
         case .data:       return "ML & data"
         case .ebook:      return "Books"
         case .model3d:    return "3D models"
+        case .media:      return "Video"
+        case .design:     return "Design files"
+        case .devtext:    return "Logs & keys"
         }
     }
 }
@@ -62,6 +68,13 @@ public enum BundleFormat: String, Sendable {
 }
 /// Machine-learning tensor and array files.
 public enum TensorFormat: String, Sendable { case safetensors, gguf, npy, npz }
+/// Video containers AVFoundation can't open; Spyglass demuxes them itself.
+public enum MediaContainer: String, Sendable { case matroska, avi, flv }
+/// Design app documents that carry a flattened preview image.
+public enum DesignFormat: String, Sendable {
+    case procreate, affinity, sketch, clipStudio, krita, openRaster, figma
+}
+public enum SubtitleFormat: String, Sendable { case srt, webvtt, ass }
 
 /// What kind of preview a file gets. Routing is by filename first and UTI
 /// second, so a file always lands on the same renderer whichever exact UTI
@@ -100,6 +113,18 @@ public enum PreviewKind: Equatable, Sendable {
     case epub
     /// glTF scene (`.gltf`, `.glb`).
     case model3d
+    /// Matroska/WebM, AVI and FLV video (and Matroska audio).
+    case media(MediaContainer)
+    case subtitles(SubtitleFormat)
+    case design(DesignFormat)
+    /// Comic book archive (`.cbz`, `.cbr`, `.cb7`, `.cbt`); the payload is
+    /// the archive format underneath.
+    case comic(ArchiveFormat)
+    case log
+    /// `.env` files; values stay hidden until clicked.
+    case env
+    /// X.509 certificates, PEM bundles, CSRs and PKCS #12 files.
+    case certificate
 
     public var group: FormatGroup? {
         switch self {
@@ -116,8 +141,11 @@ public enum PreviewKind: Equatable, Sendable {
         case .binary, .wasm:       return .binary
         case .folder:              return .folder
         case .tensors, .parquet:   return .data
-        case .epub:                return .ebook
+        case .epub, .comic:        return .ebook
         case .model3d:             return .model3d
+        case .media, .subtitles:   return .media
+        case .design:              return .design
+        case .log, .env, .certificate: return .devtext
         }
     }
 
@@ -138,6 +166,8 @@ public enum PreviewKind: Equatable, Sendable {
         let name = filename.lowercased()
         let ext = (name as NSString).pathExtension
         if WorkspaceType(fileExtension: ext) != nil { return .googleStub }
+        // `.env` and `.env.local` have no extension of their own to key on.
+        if name == ".env" || name.hasPrefix(".env.") { return .env }
         if let kind = byExtension[ext] { return kind }
         if let lang = CodeLanguage.language(forFilename: name) { return .code(language: lang) }
         return nil
@@ -193,6 +223,21 @@ public enum PreviewKind: Equatable, Sendable {
         "wasm": .wasm,
         "epub": .epub,
         "gltf": .model3d, "glb": .model3d,
+        "mkv": .media(.matroska), "mk3d": .media(.matroska), "mka": .media(.matroska),
+        "webm": .media(.matroska), "avi": .media(.avi), "flv": .media(.flv),
+        "srt": .subtitles(.srt), "vtt": .subtitles(.webvtt),
+        "ass": .subtitles(.ass), "ssa": .subtitles(.ass),
+        "procreate": .design(.procreate),
+        "afdesign": .design(.affinity), "afphoto": .design(.affinity), "afpub": .design(.affinity),
+        "af": .design(.affinity),
+        "sketch": .design(.sketch), "clip": .design(.clipStudio), "kra": .design(.krita),
+        "ora": .design(.openRaster), "fig": .design(.figma),
+        "cbz": .comic(.zip), "cbr": .comic(.rar), "cb7": .comic(.sevenZip), "cbt": .comic(.tar),
+        "log": .log,
+        "env": .env,
+        "pem": .certificate, "crt": .certificate, "cer": .certificate, "der": .certificate,
+        "p12": .certificate, "pfx": .certificate, "csr": .certificate,
+        "p7b": .certificate, "p7c": .certificate,
     ]
 
     /// Exact non-code UTIs Spyglass claims in `Preview/Info.plist`, for files
@@ -247,7 +292,8 @@ public enum PreviewKind: Equatable, Sendable {
         "com.apple.disk-image-udif": .bundle(.dmg),
         "com.apple.framework": .bundle(.framework),
         "public.make-source": .code(language: "makefile"),
-        "com.apple.log": .code(language: "accesslog"),
+        "com.apple.log": .log,
+        "public.log": .log,
         "com.spyglass.ipynb": .notebook,
         "public.ndjson": .jsonLines,
         "com.spyglass.jsonl": .jsonLines,
@@ -319,5 +365,38 @@ public enum PreviewKind: Equatable, Sendable {
         "com.apple.ibooks.epub": .epub,
         "org.khronos.gltf": .model3d,
         "org.khronos.glb": .model3d,
+        "org.matroska.mkv": .media(.matroska),
+        "org.matroska.mka": .media(.matroska),
+        "org.videolan.mkv": .media(.matroska),
+        "org.webmproject.webm": .media(.matroska),
+        "public.avi": .media(.avi),
+        "com.adobe.flash.video": .media(.flv),
+        "com.spyglass.source.srt": .subtitles(.srt),
+        "org.w3.webvtt": .subtitles(.webvtt),
+        "com.spyglass.ass": .subtitles(.ass),
+        "com.spyglass.ssa": .subtitles(.ass),
+        "com.spyglass.procreate": .design(.procreate),
+        "com.spyglass.afdesign": .design(.affinity),
+        "com.spyglass.afphoto": .design(.affinity),
+        "com.spyglass.afpub": .design(.affinity),
+        "com.spyglass.affinity": .design(.affinity),
+        "com.spyglass.sketch": .design(.sketch),
+        "com.bohemiancoding.sketch.drawing.single": .design(.sketch),
+        "com.spyglass.clip": .design(.clipStudio),
+        "com.spyglass.kra": .design(.krita),
+        "com.spyglass.ora": .design(.openRaster),
+        "com.spyglass.fig": .design(.figma),
+        "com.spyglass.cbz": .comic(.zip),
+        "com.spyglass.cbr": .comic(.rar),
+        "com.spyglass.cb7": .comic(.sevenZip),
+        "com.spyglass.cbt": .comic(.tar),
+        "cx.c3.cbz-archive": .comic(.zip),
+        "cx.c3.cbr-archive": .comic(.rar),
+        "cx.c3.cb7-archive": .comic(.sevenZip),
+        "cx.c3.cbt-archive": .comic(.tar),
+        "public.x509-certificate": .certificate,
+        "com.rsa.pkcs-12": .certificate,
+        "com.spyglass.csr": .certificate,
+        "com.spyglass.p7b": .certificate,
     ]
 }

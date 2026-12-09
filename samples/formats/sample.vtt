@@ -1,0 +1,19 @@
+WEBVTT - Interview
+
+NOTE Recorded at the studio
+
+STYLE
+::cue(.loud) { color: yellow }
+
+intro
+00:01.000 --> 00:04.000 align:start line:0%
+<v Roger Bingham>We are in New York City
+
+00:04.500 --> 00:07.000
+<v Neil deGrasse Tyson>We're actually at the Lucern Hotel, just down the street
+
+00:07.200 --> 00:10.000
+<v Roger Bingham>from the <c.loud>American Museum</c> of Natural History
+
+00:10.500 --> 00:13.000
+<v Neil deGrasse Tyson><i>Where I work</i>, as you know

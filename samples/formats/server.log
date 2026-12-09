@@ -1,0 +1,25 @@
+2026-11-30 18:06:58,104 INFO  [main] app.Server - Starting Spyglass sample server on port 8080
+2026-11-30 18:06:58,221 DEBUG [main] app.Config - Loaded 14 settings from config.yaml
+2026-11-30T18:06:59.012Z [worker-1] WARN  Cache warm-up took 1840 ms (budget 1000 ms)
+2026-11-30T18:07:01.337+01:00 ERROR [worker-2] app.Jobs - Job 4417 failed
+java.lang.IllegalStateException: queue is closed
+	at app.jobs.Queue.take(Queue.java:88)
+	at app.jobs.Worker.run(Worker.java:41)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Caused by: java.io.IOException: broken pipe
+	at app.jobs.Queue.flush(Queue.java:120)
+	... 3 more
+2026-11-30 18:07:02,550 INFO  [main] app.Server - Retrying job 4417
+Nov 30 18:07:03 sample-host sshd[2210]: Accepted publickey for deploy from 10.0.0.12 port 51122
+<27>Nov 30 18:07:04 sample-host kernel: disk0s2: I/O error, retrying
+[2026-11-30 18:07:05] local.CRITICAL: Payment provider unreachable {"provider":"example"}
+127.0.0.1 - - [30/Nov/2026:18:07:06 +0000] "GET /health HTTP/1.1" 200 2 "-" "curl/8.7.1"
+{"time":"2026-11-30T18:07:07Z","level":"warn","msg":"slow query","duration_ms":912}
+{"time":"2026-11-30T18:07:08Z","level":50,"msg":"request failed","path":"/api/upload"}
+1764526029.412 TRACE scheduler tick
+2026-11-30 18:07:10,001 ERROR [worker-3] app.py - Unhandled exception
+Traceback (most recent call last):
+  File "app.py", line 12, in <module>
+    main()
+ValueError: invalid literal for int() with base 10: 'abc'
+2026-11-30 18:07:11,420 INFO  [main] app.Server - Shutdown complete

@@ -72,6 +72,27 @@ enum RendererRegistry {
 
         case .model3d:
             return ModelRenderer()
+
+        case .media:
+            return MediaRenderer()
+
+        case .subtitles:
+            return SubtitleRenderer()
+
+        case .design:
+            return DesignRenderer()
+
+        case .comic:
+            return ComicRenderer()
+
+        case .log:
+            return LogRenderer()
+
+        case .env:
+            return EnvRenderer()
+
+        case .certificate:
+            return CertificateRenderer()
         }
     }
 }
