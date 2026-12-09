@@ -1,8 +1,8 @@
 // Spyglass web previews. WebRenderer.swift injects the payload as
 // `window.spyglassPayload` before this file runs:
 //
-//   { mode: "code" | "markdown" | "diff" | "notebook", text, language, theme,
-//     fontSize, truncated, highlightLimit, baseURL, files, preamble, notebook }
+//   { mode: "code" | "markdown" | "diff" | "notebook" | "mermaid", text, language,
+//     theme, fontSize, truncated, highlightLimit, baseURL, frontMatter, files,
 //
 // Whatever must be on screen when the preview appears is rendered before the
 // page's load event, because the host waits for that. Highlighting, the rest
@@ -383,13 +383,16 @@
     const article = element('article', 'markdown-body');
     layout.append(article);
     document.body.append(layout);
-    if (!source.trim()) {
+    if (!source.trim() && !p.frontMatter) {
       article.append(element('div', 'empty', 'Empty document'));
       return;
     }
 
     const md = createMarkdown();
-    const { frontMatter, body } = splitFrontMatter(source);
+    // MultiMarkdown metadata arrives already split off by the host.
+    const { frontMatter, body } = p.frontMatter
+      ? { frontMatter: p.frontMatter, body: source }
+      : splitFrontMatter(source);
     const env = {};
     const tokens = md.parse(body, env);
     // Code blocks waiting for syntax colors.
@@ -440,7 +443,7 @@
     md.renderer.rules.fence = (tokens, index) => {
       const token = tokens[index];
       const info = token.info ? md.utils.unescapeAll(token.info).trim() : '';
-      const language = info.split(/\s+/)[0].toLowerCase();
+      const language = fenceLanguage(info);
       const content = token.content;
       if (language === 'mermaid') {
         // Shown as source until the diagram renders, and if it can't.
@@ -471,6 +474,19 @@
       state.env.headings = headings;
     });
     return md;
+  }
+
+  // The language a fenced block's info string names: "python" for
+  // "python title=x", and for the attribute forms R Markdown and Quarto use:
+  // {python}, {r, echo=FALSE}, {r setup, include=FALSE}, {.python .numberLines},
+  // {#id .python}, {=html}.
+  function fenceLanguage(info) {
+    if (info[0] !== '{') return info.split(/\s+/)[0].toLowerCase();
+    const inside = info.replace(/^\{+\s*/, '');
+    const name = inside[0] === '#'
+      ? /\s\.([^\s{},=]+)/.exec(inside)
+      : /^[.=]?([^\s{},=]+)/.exec(inside);
+    return name ? name[1].toLowerCase() : '';
   }
 
   function renderMath(tex, displayMode) {
@@ -792,6 +808,72 @@
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
     pageLoaded.then(update);
+  }
+
+  // MARK: - Mermaid
+
+  // A Mermaid file is one diagram, centred and shrunk to fit the window. A
+  // click shows a shrunk diagram at full size, scrolling, and another fits
+  // it again. The page stays empty while the diagram draws rather than
+  // flashing its source; a diagram Mermaid can't draw shows the source
+  // with Mermaid's error.
+  function renderMermaid(p) {
+    const source = normalizeNewlines(p.text || '');
+    if (!source.trim()) {
+      document.body.append(element('div', 'empty', 'Empty diagram'));
+      return;
+    }
+    const view = element('div', 'mermaid-view');
+    const block = element('div', 'mermaid-block');
+    const pre = element('pre');
+    pre.append(element('code', null, source));
+    block.append(pre);
+    view.append(block);
+    document.body.append(view);
+
+    let fullSize = false;
+    const fit = () => {
+      const svg = block.querySelector(':scope > svg');
+      const box = svg && svg.viewBox.baseVal;
+      if (!box || !box.width || !box.height) {
+        view.classList.remove('zoomable', 'full-size');
+        return;
+      }
+      const style = getComputedStyle(view);
+      const roomX = document.documentElement.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const roomY = document.documentElement.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      // Never enlarged. A long, thin diagram that fitting whole would shrink
+      // to under half the size at which its short side fits keeps that size
+      // instead, and scrolls along its length.
+      const fitWidth = Math.min(1, roomX / box.width);
+      const fitHeight = Math.min(1, roomY / box.height);
+      const fitBoth = Math.min(fitWidth, fitHeight);
+      const fitShortSide = Math.max(fitWidth, fitHeight);
+      const scale = fullSize ? 1 : fitted;
+      // Mermaid sizes most diagrams to the width of their container instead.
+      svg.style.maxWidth = 'none';
+      svg.style.width = box.width * scale + 'px';
+      svg.style.height = box.height * scale + 'px';
+      view.classList.toggle('zoomable', fitted < 1);
+      view.classList.toggle('full-size', fullSize && fitted < 1);
+    };
+    // Mermaid replaces the block's contents when it draws, and again when
+    // the colour scheme changes.
+    new MutationObserver(fit).observe(block, { childList: true });
+    window.addEventListener('resize', fit);
+    view.addEventListener('click', event => {
+      const svg = block.querySelector(':scope > svg');
+      if (!svg || !view.classList.contains('zoomable')) return;
+      // Keeps the point that was clicked under the pointer.
+      const before = svg.getBoundingClientRect();
+      const x = (event.clientX - before.left) / before.width;
+      const y = (event.clientY - before.top) / before.height;
+      fullSize = !fullSize;
+      fit();
+      const after = svg.getBoundingClientRect();
+      window.scrollBy(after.left + x * after.width - event.clientX, after.top + y * after.height - event.clientY);
+    });
+    queueDiagrams([block]);
   }
 
   // MARK: - Diff
@@ -1348,7 +1430,7 @@
 
   // MARK: - Start
 
-  const renderers = { code: renderCode, markdown: renderMarkdown, diff: renderDiff, notebook: renderNotebook };
+  const renderers = { code: renderCode, markdown: renderMarkdown, diff: renderDiff, notebook: renderNotebook, mermaid: renderMermaid };
   const render = renderers[payload.mode] || renderCode;
   const usesMarkdown = payload.mode === 'markdown' || payload.mode === 'notebook';
   const needed = usesMarkdown ? MARKDOWN_SCRIPTS : [];

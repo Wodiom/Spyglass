@@ -9,8 +9,9 @@ private let log = Logger(subsystem: "com.spyglass.app.preview", category: "previ
 
 /// Quick Look Preview Extension entry point.
 ///
-/// Every file is routed first. Google stubs and `.webloc` bookmarks take the
-/// Drive path below; everything else goes to `FormatPreview`.
+/// Every file is routed first. Google stubs and link files (`.webloc`, `.url`,
+/// `.inetloc`, `.fileloc`) take the Drive path below; everything else goes to
+/// `FormatPreview`.
 ///
 /// The extension's sandbox is read-only in practice: no DNS (every host fails
 /// with -1003), no group-container writes, no shared-prefs writes, no
@@ -45,10 +46,10 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
         do {
             stub = try StubParser.parse(fileAt: url)
         } catch StubParseError.notAGoogleDocument(let link) {
-            // A .webloc that points somewhere other than a Google document.
+            // A link file that points somewhere other than a Google document.
             // Spyglass owns the type now, so it has to render these too, and a
             // card naming the destination beats claiming the file is broken.
-            log.notice("Webloc points outside Google Workspace")
+            log.notice("Link file points outside Google Workspace")
             show(AnyView(LinkCardView(filename: url.lastPathComponent, link: link)))
             return
         } catch {
@@ -193,34 +194,49 @@ private struct UnparseableView: View {
     }
 }
 
-// MARK: - Non-Google webloc
+// MARK: - Non-Google link
 
-/// Shown for a `.webloc` that points outside Google Workspace. Spyglass claims
-/// the whole `.webloc` type to catch the ones third-party Drive clients write,
-/// so it inherits every other bookmark on the machine and owes them a preview
-/// that names where they lead.
+/// Shown for a link file that points outside Google Workspace. Spyglass claims
+/// the whole `.webloc` type (and `.url`, `.inetloc`, `.fileloc`) to catch the
+/// ones third-party Drive clients write, so it inherits every other bookmark on
+/// the machine and owes them a preview that names where they lead.
 private struct LinkCardView: View {
     let filename: String
     let link: URL
 
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "safari")
+            Image(systemName: symbol)
                 .font(.system(size: 44))
                 .foregroundStyle(.secondary)
-            Text(filename.replacingOccurrences(of: ".webloc", with: ""))
+            Text((filename as NSString).deletingPathExtension)
                 .font(.headline).lineLimit(2)
-            if let host = link.host {
-                Text(host).font(.callout).foregroundStyle(.secondary)
+            if link.isFileURL {
+                // A .fileloc: the path is the destination, a host would be empty.
+                Text(link.path)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+            } else {
+                if let host = link.host {
+                    Text(host).font(.callout).foregroundStyle(.secondary)
+                }
+                Text(link.absoluteString)
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(3)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
             }
-            Text(link.absoluteString)
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-                .lineLimit(3)
-                .truncationMode(.middle)
-                .textSelection(.enabled)
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var symbol: String {
+        guard link.isFileURL else { return "safari" }
+        return link.hasDirectoryPath ? "folder" : "doc"
     }
 }

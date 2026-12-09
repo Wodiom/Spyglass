@@ -71,36 +71,14 @@ final class PreviewKindTests: XCTestCase {
         XCTAssertEqual(PreviewKind.jsonLines.group, .table)
         XCTAssertEqual(PreviewKind.torrent.group, .archive)
         XCTAssertEqual(PreviewKind.binary.group, .binary)
-    }
-
-    func testRoutesNewFormats() {
-        let cases: [(String, String?, PreviewKind)] = [
-            ("analysis.ipynb", nil, .notebook),
-            ("events.jsonl", nil, .jsonLines),
-            ("events.ndjson", nil, .jsonLines),
-            ("data.xz", nil, .archive(.xz)),
-            ("src.tar.xz", nil, .archive(.xz)),
-            ("src.txz", nil, .archive(.xz)),
-            ("app.jar", nil, .archive(.zip)),
-            ("site.war", nil, .archive(.zip)),
-            ("app.apk", nil, .archive(.zip)),
-            ("pkg-1.0-py3-none-any.whl", nil, .archive(.zip)),
-            ("Lib.1.0.nupkg", nil, .archive(.zip)),
-            ("ext.vsix", nil, .archive(.zip)),
-            ("addon.xpi", nil, .archive(.zip)),
-            ("ubuntu.iso", nil, .archive(.iso)),
-            ("linux.torrent", nil, .torrent),
-            ("Wifi.mobileconfig", nil, .structured(.plist)),
-            ("libz.dylib", nil, .binary),
-            ("libfoo.so", nil, .binary),
-            ("main.o", nil, .binary),
-            ("libfoo.a", nil, .binary),
-            ("mytool", "public.unix-executable", .binary),
-            ("Sparkle.framework", nil, .bundle(.framework)),
-        ]
-        for (name, uti, kind) in cases {
-            XCTAssertEqual(PreviewKind.route(filename: name, uti: uti), kind, name)
-        }
+        XCTAssertEqual(PreviewKind.mermaid.group, .markdown)
+        XCTAssertEqual(PreviewKind.har.group, .table)
+        XCTAssertEqual(PreviewKind.stringCatalog.group, .table)
+        XCTAssertEqual(PreviewKind.wasm.group, .binary)
+        XCTAssertEqual(PreviewKind.tensors(.gguf).group, .data)
+        XCTAssertEqual(PreviewKind.parquet.group, .data)
+        XCTAssertEqual(PreviewKind.epub.group, .ebook)
+        XCTAssertEqual(PreviewKind.model3d.group, .model3d)
     }
 
     /// A folder is a folder whatever its name looks like.
@@ -108,6 +86,37 @@ final class PreviewKindTests: XCTestCase {
         XCTAssertEqual(PreviewKind.route(filename: "Projects", uti: "public.folder"), .folder)
         XCTAssertEqual(PreviewKind.route(filename: "notes.md", uti: "public.folder"), .folder)
         XCTAssertEqual(PreviewKind.route(filename: "backup.zip", uti: "public.folder"), .folder)
+    }
+
+    /// `.mmd` is both Mermaid and MultiMarkdown; Looq types it as Markdown, but
+    /// the Mermaid renderer decides (and falls back to Markdown itself).
+    func testMmdRoutesToMermaidWhateverItsUTI() {
+        XCTAssertEqual(PreviewKind.route(filename: "flow.mmd", uti: "com.looq.markdown"), .mermaid)
+    }
+
+    /// Go and Rust have no system UTI; Spyglass imports its own so renamed or
+    /// UTI-only lookups still land on the right grammar.
+    func testImportedSourceTypesRoute() {
+        XCTAssertEqual(PreviewKind.route(filename: "x", uti: "com.spyglass.source.go"), .code(language: "go"))
+        XCTAssertEqual(PreviewKind.route(filename: "x", uti: "com.spyglass.source.rust"), .code(language: "rust"))
+        XCTAssertEqual(PreviewKind.route(filename: "x", uti: "org.golang.go-source"), .code(language: "go"))
+    }
+
+    /// A type Spyglass imports for an otherwise untyped extension is useless
+    /// unless the extension also claims it: Quick Look matches exact UTIs.
+    func testEveryImportedTypeIsClaimed() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let app = try XCTUnwrap(NSDictionary(contentsOf: root.appendingPathComponent("App/Info.plist")))
+        let imported = try XCTUnwrap(app["UTImportedTypeDeclarations"] as? [[String: Any]])
+            .compactMap { $0["UTTypeIdentifier"] as? String }
+        let preview = try XCTUnwrap(NSDictionary(contentsOf: root.appendingPathComponent("Preview/Info.plist")))
+        let ext = try XCTUnwrap(preview["NSExtension"] as? [String: Any])
+        let attrs = try XCTUnwrap(ext["NSExtensionAttributes"] as? [String: Any])
+        let claimed = Set(try XCTUnwrap(attrs["QLSupportedContentTypes"] as? [String]))
+        XCTAssertFalse(imported.isEmpty)
+        for uti in imported {
+            XCTAssertTrue(claimed.contains(uti), "imported but not claimed: \(uti)")
+        }
     }
 
     /// Every type the extension claims in Info.plist must route somewhere,

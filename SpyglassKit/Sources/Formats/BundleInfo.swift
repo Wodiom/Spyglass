@@ -196,18 +196,22 @@ public struct BundleInfo: Sendable {
     // MARK: - .app
 
     public static func readApp(at url: URL) throws -> BundleInfo {
+        try readLoadable(at: url, kind: "an app bundle").info
+    }
+
+    /// An app-shaped bundle (an app, extension, kext, plug-in…): its
+    /// Info.plist fields, main binary's architectures and signature, plus
+    /// the plist itself for the keys only some kinds have.
+    static func readLoadable(at url: URL, kind: String) throws -> (info: BundleInfo, plist: [String: Any]) {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-            throw ArchiveError.unrecognized("\(url.lastPathComponent) isn't an app bundle")
+            throw ArchiveError.unrecognized("\(url.lastPathComponent) isn't \(kind)")
         }
         // macOS bundles keep everything under Contents/; iOS-style bundles
         // (simulator builds) keep it at the top.
         let contents = url.appendingPathComponent("Contents", isDirectory: true)
         let macStyle = FileManager.default.fileExists(atPath: contents.path)
-        let plistURL = (macStyle ? contents : url).appendingPathComponent("Info.plist")
-        let plist = (try? Data(contentsOf: plistURL, options: .mappedIfSafe))
-            .flatMap { $0.count <= plistLimit ? $0 : nil }
-            .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) } as? [String: Any] ?? [:]
+        let plist = readPlist((macStyle ? contents : url).appendingPathComponent("Info.plist")) ?? [:]
 
         var info = BundleInfo(plist: plist, fallbackName: url.deletingPathExtension().lastPathComponent,
                               platform: macStyle ? "macOS" : "iOS")
@@ -223,7 +227,15 @@ public struct BundleInfo: Sendable {
             }
         }
         info.signing = CodeSignature.read(at: url)
-        return info
+        return (info, plist)
+    }
+
+    /// A property list file's top-level dictionary; nil when it's missing,
+    /// too big, or not a dictionary.
+    static func readPlist(_ url: URL) -> [String: Any]? {
+        (try? Data(contentsOf: url, options: .mappedIfSafe))
+            .flatMap { $0.count <= plistLimit ? $0 : nil }
+            .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) } as? [String: Any]
     }
 
     // MARK: - .framework

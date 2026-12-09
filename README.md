@@ -6,19 +6,25 @@ Select a file in Finder and press Space. Instead of a big icon, Spyglass shows y
 
 ## What it previews
 
-- Markdown: GitHub-style rendering with tables, task lists, footnotes, alerts, math and Mermaid diagrams. Images next to the file show up too.
+- Markdown: GitHub-style rendering with tables, task lists, footnotes, alerts, math and Mermaid diagrams. Images next to the file show up too. R Markdown, Quarto and TextBundle files render the same way.
+- Mermaid files: `.mermaid` and `.mmd` files show the diagram.
 - Code: about 190 languages with syntax highlighting and line numbers, including scripts without an extension.
-- JSON, XML, plist, YAML, TOML: minified JSON is reformatted with its key order kept, binary plists show as XML, and signed configuration profiles are unwrapped.
+- JSON, XML, plist, YAML, TOML: minified JSON is reformatted with its key order kept, binary plists show as XML, and signed configuration profiles are unwrapped. JSON5, web app manifests and source maps open as JSON.
 - Jupyter notebooks: Markdown cells, highlighted code, plots, tables, LaTeX and colored error tracebacks.
 - Diffs and patches: colored hunks with one tab per file.
-- Tables: TSV and JSON Lines as a sortable table.
+- Tables: TSV and JSON Lines as a sortable table. Xcode string catalogs show every key with its translations and how much of each language is done. HAR files list every request with its status, size and time.
 - SQLite databases: every table and view, with column types.
-- Archives: zip, tar, gzip, bzip2, xz and ISO images, browsed without extracting. Java, Android, Python, NuGet, VS Code and Firefox packages also show their name and version.
+- Archives: zip, tar, gzip, bzip2, xz, 7z, RAR, CAB, LHA, cpio, xar and ISO images, browsed without extracting. Java, Android, Python, NuGet, VS Code, Firefox and Chrome packages also show their name and version, and `.deb` and `.rpm` packages show their package details.
 - Apps and installers: `.app`, `.ipa`, `.pkg`, `.dmg` and frameworks, with version, bundle ID, signing and entitlements.
-- Binaries: executables, dylibs, object files and static libraries, with their architectures, minimum macOS and linked libraries.
+- Developer bundles: XCFrameworks list their platform slices, Xcode archives their app and dSYMs, and dSYMs the UUID of each architecture. App extensions, kernel extensions and other plug-ins get the same card as an app.
+- Binaries: executables, dylibs, object files and static libraries, with their architectures, minimum macOS and linked libraries. WebAssembly modules show their imports, exports and memory.
+- Machine learning and data: safetensors, GGUF and NumPy files list their tensors with shapes and types, and Parquet files show their schema and row counts. Only the header is read, so multi-gigabyte files open instantly.
+- EPUB books: cover, title, author, description and table of contents.
+- 3D models: glTF and GLB scenes you can rotate and zoom.
 - Folders: a Finder-style list with icons, item count and total size.
 - Torrents: files, trackers and the info hash.
-- Google Drive: `.gdoc`, `.gsheet`, `.gslides`, `.gdraw`, `.gform` and `.gsite` files, plus the `.webloc` bookmarks some Drive clients write. Every one gets an info card. On the Drive plan, Docs, Sheets, Slides and Drawings show the real document; Google can't export Forms and Sites, so those keep the card.
+- Links: `.webloc`, `.url`, `.inetloc` and `.fileloc` files show where they point.
+- Google Drive: `.gdoc`, `.gsheet`, `.gslides`, `.gdraw`, `.gform` and `.gsite` files, plus link files some Drive clients write. Every one gets an info card. On the Drive plan, Docs, Sheets, Slides and Drawings show the real document; Google can't export Forms and Sites, so those keep the card.
 
 An open preview updates when you save the file. In Settings you can pick a light or dark theme, set the code font size, or switch off any format.
 

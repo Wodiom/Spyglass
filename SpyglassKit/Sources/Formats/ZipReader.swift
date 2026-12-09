@@ -47,11 +47,14 @@ public final class ZipReader {
     /// Where the central directory starts in the file. An APK keeps its
     /// signing block right before it.
     let directoryStart: UInt64
+    /// The header in front of a Chrome extension's archive.
+    let crx: CRXHeader?
 
     public init(url: URL, maxEntries: Int = defaultEntryLimit) throws {
         file = try FileBytes(url: url)
-        let end = try Self.findEnd(in: file)
-        let directory = try Self.locateDirectory(end, in: file)
+        crx = CRXHeader(try file.read(at: 0, count: 16), fileSize: file.size)
+        let end = try Self.findEnd(in: file, start: crx?.length ?? 0)
+        let directory = try Self.locateDirectory(end, prefix: crx?.length ?? 0, in: file)
         shift = directory.shift
         directoryStart = directory.start
         declaredEntryCount = end.totalEntries
@@ -135,7 +138,9 @@ public final class ZipReader {
         var zip64Position: UInt64?
     }
 
-    private static func findEnd(in file: FileBytes) throws -> End {
+    /// `start` is where the archive's first local header should be: past
+    /// a CRX header, else 0.
+    private static func findEnd(in file: FileBytes, start: UInt64) throws -> End {
         let fixed = 22
         guard file.size >= UInt64(fixed) else { throw ArchiveError.unrecognized("Not a ZIP archive") }
         let tailLength = Int(min(file.size, UInt64(fixed + 0xFFFF)))
@@ -157,7 +162,7 @@ public final class ZipReader {
             index -= 1
         }
         guard let found = exact ?? loose else {
-            let head = try file.read(at: 0, count: 4)
+            let head = try file.read(at: start, count: 4)
             if head == [0x50, 0x4B, 0x03, 0x04] {
                 throw ArchiveError.truncated("The ZIP archive is cut short: its central directory is missing")
             }
@@ -212,15 +217,19 @@ public final class ZipReader {
     }
 
     /// Where the central directory really starts. Normally at the recorded
-    /// offset; in a self-extractor, everything is shifted by the stub's size.
-    private static func locateDirectory(_ end: End, in file: FileBytes) throws -> (start: UInt64, shift: UInt64) {
+    /// offset; in a self-extractor, everything is shifted by the stub's size,
+    /// and in a Chrome extension by its CRX header (`prefix`).
+    private static func locateDirectory(_ end: End, prefix: UInt64, in file: FileBytes) throws -> (start: UInt64, shift: UInt64) {
         let limit = end.zip64Position ?? end.position
         guard end.directorySize <= limit else { throw ArchiveError.corrupt("The central directory size is impossible") }
         let expected = limit - end.directorySize
         if end.directorySize == 0 { return (expected, expected >= end.directoryOffset ? expected - end.directoryOffset : 0) }
         let signature: [UInt8] = [0x50, 0x4B, 0x01, 0x02]
-        if end.directoryOffset < limit, try file.read(at: end.directoryOffset, count: 4) == signature {
-            return (end.directoryOffset, 0)
+        for shift in prefix > 0 ? [prefix, 0] : [0] {
+            let (start, overflow) = end.directoryOffset.addingReportingOverflow(shift)
+            if !overflow, start < limit, try file.read(at: start, count: 4) == signature {
+                return (start, shift)
+            }
         }
         if expected > end.directoryOffset, try file.read(at: expected, count: 4) == signature {
             return (expected, expected - end.directoryOffset)
@@ -385,6 +394,33 @@ public final class ZipReader {
                 throw ArchiveError.truncated("The compressed data of \(name) ends early")
             }
         }
+    }
+}
+
+/// The header a Chrome extension (.crx) puts in front of its ZIP archive:
+/// "Cr24" and a version, then for CRX2 the lengths of a public key and a
+/// signature that follow, for CRX3 the length of a protobuf header.
+struct CRXHeader {
+    let version: UInt32
+    /// Bytes in front of the ZIP archive, which its offsets don't count.
+    let length: UInt64
+
+    init?(_ head: [UInt8], fileSize: UInt64) {
+        guard head.count >= 12, head.starts(with: Array("Cr24".utf8)) else { return nil }
+        func le32(_ offset: Int) -> UInt64 {
+            (0..<4).reduce(0) { $0 | UInt64(head[offset + $1]) << (8 * $1) }
+        }
+        switch le32(4) {
+        case 2:
+            guard head.count >= 16 else { return nil }
+            length = 16 + le32(8) + le32(12)
+        case 3:
+            length = 12 + le32(8)
+        default:
+            return nil
+        }
+        guard length <= fileSize else { return nil }
+        version = UInt32(le32(4))
     }
 }
 

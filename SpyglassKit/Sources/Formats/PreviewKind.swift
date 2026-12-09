@@ -2,21 +2,25 @@ import Foundation
 
 /// A family of formats the user can switch off as a unit in Settings.
 public enum FormatGroup: String, CaseIterable, Codable, Sendable {
-    case markdown, notebook, code, structured, diff, table, sqlite, archive, bundle, binary, folder
+    case markdown, notebook, code, structured, diff, table, sqlite, archive, bundle, binary, folder,
+         data, ebook, model3d
 
     public var displayName: String {
         switch self {
-        case .markdown:   return "Markdown"
+        case .markdown:   return "Markdown and Mermaid"
         case .notebook:   return "Jupyter notebooks"
         case .code:       return "Source code"
         case .structured: return "JSON, XML, plist, YAML, TOML"
         case .diff:       return "Diffs and patches"
-        case .table:      return "TSV and JSON Lines tables"
+        case .table:      return "TSV, JSON Lines, HAR, string catalogs"
         case .sqlite:     return "SQLite databases"
-        case .archive:    return "Archives, ISO images, torrents"
-        case .bundle:     return "Apps, frameworks, installers, disk images"
-        case .binary:     return "Executables and libraries"
+        case .archive:    return "Archives, packages, ISO images, torrents"
+        case .bundle:     return "Apps, frameworks, Xcode bundles, installers, disk images"
+        case .binary:     return "Executables, libraries, WebAssembly"
         case .folder:     return "Folders"
+        case .data:       return "Parquet, NumPy, safetensors, GGUF"
+        case .ebook:      return "EPUB books"
+        case .model3d:    return "glTF 3D models"
         }
     }
 
@@ -34,19 +38,37 @@ public enum FormatGroup: String, CaseIterable, Codable, Sendable {
         case .bundle:     return "Apps"
         case .binary:     return "Binaries"
         case .folder:     return "Folders"
+        case .data:       return "ML & data"
+        case .ebook:      return "Books"
+        case .model3d:    return "3D models"
         }
     }
 }
 
 public enum StructuredFormat: String, Sendable { case json, xml, plist, yaml, toml }
-public enum ArchiveFormat: String, Sendable { case zip, tar, gzip, bzip2, xz, iso }
-public enum BundleFormat: String, Sendable { case app, framework, ipa, pkg, dmg }
+public enum ArchiveFormat: String, Sendable {
+    case zip, tar, gzip, bzip2, xz, iso
+    /// Read through the system libarchive.
+    case sevenZip, rar, cab, lha, cpio, xar
+    /// Linux packages: libarchive listing plus the package's own metadata.
+    case deb, rpm
+}
+public enum BundleFormat: String, Sendable {
+    case app, framework, ipa, pkg, dmg
+    case xcframework, xcarchive, dsym
+    /// Any other loadable bundle: app extensions, kexts, plug-ins, XPC
+    /// services, system extensions, screen savers, preference panes.
+    case plugin
+}
+/// Machine-learning tensor and array files.
+public enum TensorFormat: String, Sendable { case safetensors, gguf, npy, npz }
 
 /// What kind of preview a file gets. Routing is by filename first and UTI
 /// second, so a file always lands on the same renderer whichever exact UTI
 /// LaunchServices assigned it.
 public enum PreviewKind: Equatable, Sendable {
     case googleStub
+    /// Any link file: `.webloc`, `.url`, `.inetloc`, `.fileloc`.
     case webloc
     case markdown
     /// highlight.js language id; nil asks the renderer to auto-detect.
@@ -65,21 +87,37 @@ public enum PreviewKind: Equatable, Sendable {
     /// extensionless executables (which may turn out to be scripts).
     case binary
     case folder
+    /// A Mermaid diagram (`.mermaid`, `.mmd`); MultiMarkdown `.mmd` files
+    /// that aren't diagrams render as Markdown.
+    case mermaid
+    /// Xcode string catalog (`.xcstrings`).
+    case stringCatalog
+    /// HTTP archive (`.har`).
+    case har
+    case tensors(TensorFormat)
+    case parquet
+    case wasm
+    case epub
+    /// glTF scene (`.gltf`, `.glb`).
+    case model3d
 
     public var group: FormatGroup? {
         switch self {
         case .googleStub, .webloc: return nil
-        case .markdown:            return .markdown
+        case .markdown, .mermaid:  return .markdown
         case .notebook:            return .notebook
         case .code:                return .code
         case .structured:          return .structured
         case .diff:                return .diff
-        case .table, .jsonLines:   return .table
+        case .table, .jsonLines, .stringCatalog, .har: return .table
         case .sqlite:              return .sqlite
         case .archive, .torrent:   return .archive
         case .bundle:              return .bundle
-        case .binary:              return .binary
+        case .binary, .wasm:       return .binary
         case .folder:              return .folder
+        case .tensors, .parquet:   return .data
+        case .epub:                return .ebook
+        case .model3d:             return .model3d
         }
     }
 
@@ -133,6 +171,28 @@ public enum PreviewKind: Equatable, Sendable {
         "torrent": .torrent,
         "mobileconfig": .structured(.plist),
         "dylib": .binary, "so": .binary, "o": .binary, "a": .binary,
+        "url": .webloc, "inetloc": .webloc, "fileloc": .webloc,
+        "rmd": .markdown, "qmd": .markdown, "textbundle": .markdown,
+        "mermaid": .mermaid, "mmd": .mermaid,
+        "stringsdict": .structured(.plist),
+        "json5": .structured(.json), "webmanifest": .structured(.json), "map": .structured(.json),
+        "xcstrings": .stringCatalog,
+        "har": .har,
+        "crx": .archive(.zip),
+        "7z": .archive(.sevenZip), "rar": .archive(.rar), "cab": .archive(.cab),
+        "lha": .archive(.lha), "lzh": .archive(.lha), "cpio": .archive(.cpio), "xar": .archive(.xar),
+        "deb": .archive(.deb), "rpm": .archive(.rpm),
+        "xcframework": .bundle(.xcframework), "xcarchive": .bundle(.xcarchive), "dsym": .bundle(.dsym),
+        "appex": .bundle(.plugin), "kext": .bundle(.plugin), "bundle": .bundle(.plugin),
+        "plugin": .bundle(.plugin), "xpc": .bundle(.plugin), "systemextension": .bundle(.plugin),
+        "qlgenerator": .bundle(.plugin), "mdimporter": .bundle(.plugin), "saver": .bundle(.plugin),
+        "prefpane": .bundle(.plugin),
+        "safetensors": .tensors(.safetensors), "gguf": .tensors(.gguf),
+        "npy": .tensors(.npy), "npz": .tensors(.npz),
+        "parquet": .parquet,
+        "wasm": .wasm,
+        "epub": .epub,
+        "gltf": .model3d, "glb": .model3d,
     ]
 
     /// Exact non-code UTIs Spyglass claims in `Preview/Info.plist`, for files
@@ -212,5 +272,52 @@ public enum PreviewKind: Equatable, Sendable {
         "public.object-code": .binary,
         "com.spyglass.shared-object": .binary,
         "com.spyglass.static-library": .binary,
+        "com.microsoft.internet-shortcut": .webloc,
+        "com.apple.generic-internet-location": .webloc,
+        "com.apple.file-internet-location": .webloc,
+        "com.looq.rmd": .markdown,
+        "com.looq.qmd": .markdown,
+        "com.spyglass.rmd": .markdown,
+        "com.spyglass.qmd": .markdown,
+        "org.textbundle.package": .markdown,
+        "com.spyglass.mermaid": .mermaid,
+        "com.apple.xcode.strings-dictionary": .structured(.plist),
+        "com.spyglass.json5": .structured(.json),
+        "com.spyglass.webmanifest": .structured(.json),
+        "com.spyglass.map": .structured(.json),
+        "com.apple.xcode.xcstrings": .stringCatalog,
+        "com.spyglass.har": .har,
+        "org.chromium.extension": .archive(.zip),
+        "org.7-zip.7-zip-archive": .archive(.sevenZip),
+        "com.rarlab.rar-archive": .archive(.rar),
+        "com.microsoft.cab": .archive(.cab),
+        "public.archive.lha": .archive(.lha),
+        "public.cpio-archive": .archive(.cpio),
+        "com.apple.xar-archive": .archive(.xar),
+        "com.spyglass.deb": .archive(.deb),
+        "com.spyglass.rpm": .archive(.rpm),
+        "com.apple.xcframework": .bundle(.xcframework),
+        "com.apple.xcode.archive": .bundle(.xcarchive),
+        "com.apple.xcode.dsym": .bundle(.dsym),
+        "com.apple.application-and-system-extension": .bundle(.plugin),
+        "com.apple.kernel-extension": .bundle(.plugin),
+        "com.apple.generic-bundle": .bundle(.plugin),
+        "com.apple.plugin": .bundle(.plugin),
+        "com.apple.xpc-service": .bundle(.plugin),
+        "com.apple.system-extension": .bundle(.plugin),
+        "com.apple.quicklook-generator": .bundle(.plugin),
+        "com.apple.metadata-importer": .bundle(.plugin),
+        "com.apple.systempreference.screen-saver": .bundle(.plugin),
+        "com.apple.systempreference.prefpane": .bundle(.plugin),
+        "com.spyglass.safetensors": .tensors(.safetensors),
+        "com.spyglass.gguf": .tensors(.gguf),
+        "com.spyglass.npy": .tensors(.npy),
+        "com.spyglass.npz": .tensors(.npz),
+        "com.spyglass.parquet": .parquet,
+        "com.spyglass.wasm": .wasm,
+        "org.idpf.epub-container": .epub,
+        "com.apple.ibooks.epub": .epub,
+        "org.khronos.gltf": .model3d,
+        "org.khronos.glb": .model3d,
     ]
 }

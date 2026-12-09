@@ -19,12 +19,14 @@ final class StubScanner: NSObject {
     private var query: NSMetadataQuery?
     private let queue = AppGroup.containerURL.map { FetchQueue(directory: $0) }
 
-    /// Extensions worth opening. The six Google stub types, plus `.webloc` for
-    /// the third-party Drive clients that write bookmarks instead of stubs.
-    /// A `.webloc` pointing anywhere but a Google document fails to parse and
-    /// is skipped, so sweeping them all is harmless.
+    /// Extensions worth opening. The six Google stub types, plus the link files
+    /// (`.webloc`, `.url`, `.inetloc`) third-party Drive clients write instead
+    /// of stubs. A link pointing anywhere but a Google document fails to parse
+    /// and is skipped, so sweeping them all is harmless. `.fileloc` is left out:
+    /// a `file://` link can never name a Google document.
     private var scannedExtensions: [String] {
-        WorkspaceType.allCases.filter(\.isPreviewable).map(\.fileExtension) + ["webloc"]
+        WorkspaceType.allCases.filter(\.isPreviewable).map(\.fileExtension)
+            + ["webloc", "url", "inetloc"]
     }
 
     func start() {

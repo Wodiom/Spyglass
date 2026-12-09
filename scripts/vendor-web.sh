@@ -30,9 +30,19 @@ fetch markdown-it-github-alerts 1.0.1 14e3314c7092c981224ddba616807977bb8f8fee7b
 fetch markdown-it-dollarmath 0.5.0 226d138dc84291afcd686956f364c2dc69669630f30c0bb92849cd607b3587a0
 fetch katex 0.19.0 d8e49f2fea6eeed7cdae2cf4fd48e2f1d348758aa9e5740715e4533c2c96d1ee
 fetch mermaid 12.1.0 3e516f33246e1a6a5bc5ebcabd35434669b487c3b3791f9b0466aa2c254d004a
+fetch three 0.186.1 8cd068708ea44f2c73c944b1cead2ba2f0d5c15c8fc194e5700f4e4f4a033fe7
+# esbuild turns three's ES modules into a classic script below; it isn't shipped.
+case $(uname -m) in
+  arm64)
+    fetch @esbuild/darwin-arm64 0.28.2 1980cde09749094452b20d36ff267585ccb3f72749c7bc97291cd9996ccf5a2a
+    ESBUILD=$WORK/darwin-arm64/package/bin/esbuild ;;
+  *)
+    fetch @esbuild/darwin-x64 0.28.2 abb6a7a895aaf2cc0df36fecc3bf0042479ffec51a643a056d54e9109f27db55
+    ESBUILD=$WORK/darwin-x64/package/bin/esbuild ;;
+esac
 
 for dir in highlight markdown-it markdown-it-footnote markdown-it-task-lists \
-           markdown-it-github-alerts markdown-it-dollarmath katex mermaid; do
+           markdown-it-github-alerts markdown-it-dollarmath katex mermaid three; do
   rm -rf "${OUT:?}/$dir"
   mkdir -p "$OUT/$dir"
 done
@@ -82,5 +92,24 @@ mkdir -p "$OUT/katex/fonts"
 cp "$K"/dist/fonts/*.woff2 "$OUT/katex/fonts/"
 
 cp "$WORK/mermaid/package/LICENSE" "$WORK/mermaid/package/dist/mermaid.min.js" "$OUT/mermaid/"
+
+# three.js ships only ES modules, and module scripts can't load from file:
+# URLs. Bundle what Web/model.js uses into one classic script exposing a
+# `THREE` global; a name model.js starts using has to be added here too.
+T=$WORK/three-bundle
+mkdir -p "$T/node_modules"
+mv "$WORK/three/package" "$T/node_modules/three"
+cat > "$T/entry.js" <<'EOF'
+export { AnimationMixer, Box3, NeutralToneMapping, PerspectiveCamera, PMREMGenerator, Scene, Timer, Vector3,
+         WebGLRenderer } from 'three';
+export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+export { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+export { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+EOF
+"$ESBUILD" "$T/entry.js" --bundle --format=iife --global-name=THREE --target=safari17 --minify \
+  --legal-comments=eof --log-level=warning \
+  --banner:js="/*! three.js r186 (MIT), bundled as a classic script by scripts/vendor-web.sh */" \
+  --outfile="$OUT/three/three.min.js"
+cp "$T/node_modules/three/LICENSE" "$OUT/three/"
 
 du -sh "$OUT"

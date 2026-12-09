@@ -10,6 +10,9 @@ enum GridCell: Sendable {
     case blob(bytes: Int)
     /// A value that couldn't be read, such as a line that isn't valid JSON.
     case error(String)
+    /// Text in a tone that sets it apart, with a tooltip saying why, such as
+    /// a translation that needs review. Sorts as text.
+    case marked(String, GridTone, note: String)
 
     /// SQLite's own order across types: NULL, numbers, text, blobs. Errors
     /// go last.
@@ -17,7 +20,7 @@ enum GridCell: Sendable {
         switch self {
         case .null: return 0
         case .number: return 1
-        case .text: return 2
+        case .text, .marked: return 2
         case .blob: return 3
         case .error: return 4
         }
@@ -25,7 +28,7 @@ enum GridCell: Sendable {
 
     fileprivate var displayText: String {
         switch self {
-        case .text(let text), .number(let text, _), .error(let text): return text
+        case .text(let text), .number(let text, _), .error(let text), .marked(let text, _, _): return text
         case .null: return "NULL"
         case .blob(let bytes): return "<\(bytes) bytes>"
         }
@@ -35,7 +38,8 @@ enum GridCell: Sendable {
         switch (a, b) {
         case let (.number(_, x), .number(_, y)):
             return x < y ? .orderedAscending : (x > y ? .orderedDescending : .orderedSame)
-        case let (.text(x), .text(y)), let (.error(x), .error(y)):
+        case let (.text(x), .text(y)), let (.error(x), .error(y)),
+             let (.marked(x, _, _), .marked(y, _, _)), let (.text(x), .marked(y, _, _)), let (.marked(x, _, _), .text(y)):
             return x.localizedStandardCompare(y)
         case let (.blob(x), .blob(y)):
             return x < y ? .orderedAscending : (x > y ? .orderedDescending : .orderedSame)
@@ -43,6 +47,13 @@ enum GridCell: Sendable {
             return a.rank < b.rank ? .orderedAscending : (a.rank > b.rank ? .orderedDescending : .orderedSame)
         }
     }
+}
+
+enum GridTone: Sendable {
+    /// Secondary text: present, but not the point.
+    case muted
+    /// Orange text: worth a second look.
+    case warning
 }
 
 struct GridColumn: Sendable {
@@ -65,7 +76,12 @@ struct GridData: Sendable {
         self.rows = rows
         lineCounts = rows.map { row in
             var lines = 1
-            for case .text(let text) in row {
+            for cell in row {
+                let text: String
+                switch cell {
+                case .text(let value), .marked(let value, _, _): text = value
+                default: continue
+                }
                 let count = text.utf8.reduce(1) { $1 == UInt8(ascii: "\n") ? $0 + 1 : $0 }
                 lines = max(lines, min(count, Self.maxLinesPerRow))
                 if lines == Self.maxLinesPerRow { break }
@@ -96,7 +112,7 @@ struct GridData: Sendable {
                                                        omittingEmptySubsequences: false).first ?? ""
                 let font: CTFont?
                 switch cell {
-                case .text, .null, .error: font = body
+                case .text, .null, .error, .marked: font = body
                 case .number, .blob: font = mono
                 }
                 var needed = width(firstLine, font) + 2 * GridStyle.cellPadding + 4
@@ -238,9 +254,48 @@ final class DataGridView: NSScrollView, NSTableViewDataSource, NSTableViewDelega
             field.font = bodyFont
             field.textColor = .systemRed
             field.alignment = .natural
+        case .marked(_, let tone, _):
+            field.font = bodyFont
+            field.textColor = tone == .warning ? .systemOrange : .secondaryLabelColor
+            field.alignment = .natural
         }
-        // Error text is often wider than its column.
-        if case .error(let text) = cell { field.toolTip = text } else { field.toolTip = nil }
+        // Error text is often wider than its column; a marked cell's
+        // tooltip says why it stands out.
+        switch cell {
+        case .error(let text): field.toolTip = text
+        case .marked(let text, _, let note): field.toolTip = text.isEmpty ? note : "\(note): \(text)"
+        default: field.toolTip = nil
+        }
+    }
+}
+
+extension DataGridView {
+    /// A grid under a one-line summary in small secondary text, like the
+    /// archive view's. The full summary is in the tooltip when it's cut.
+    static func withSummary(_ summary: String, data: GridData) -> NSView {
+        let container = NSView()
+        let label = NSTextField(labelWithString: summary)
+        label.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
+        label.textColor = .secondaryLabelColor
+        label.lineBreakMode = .byTruncatingTail
+        label.isSelectable = true
+        label.toolTip = summary
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let grid = DataGridView(data: data)
+        for view in [label, grid] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: container.topAnchor, constant: 8),
+            label.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -12),
+            grid.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 8),
+            grid.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            grid.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            grid.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+        return container
     }
 }
 

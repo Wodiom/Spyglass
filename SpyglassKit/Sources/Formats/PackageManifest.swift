@@ -1,8 +1,9 @@
+import CryptoKit
 import Foundation
 
 /// A zip-based package format, named by its extension.
 public enum PackageType: String, Sendable, CaseIterable {
-    case jar, war, ear, apk, aab, whl, nupkg, vsix, xpi
+    case jar, war, ear, apk, aab, whl, nupkg, vsix, xpi, crx
 
     public init?(filename: String) {
         self.init(rawValue: (filename as NSString).pathExtension.lowercased())
@@ -10,8 +11,10 @@ public enum PackageType: String, Sendable, CaseIterable {
 }
 
 /// What a package's own metadata says, as rows for a summary above its
-/// file list. Each format's manifest is one small member read from the
-/// zip; an Android package is summarized from its file list instead.
+/// file list. Each zip-based format's manifest is one small member read
+/// from the zip; an Android package is summarized from its file list
+/// instead. A .deb's fields come from its `control` file, an .rpm's from
+/// its header.
 public struct PackageManifest: Equatable, Sendable {
     public struct Field: Equatable, Sendable {
         public var label: String
@@ -21,7 +24,7 @@ public struct PackageManifest: Equatable, Sendable {
     /// "Python wheel", "VS Code extension"...
     public var kind: String
     /// The member the fields come from; nil when they're counted from the
-    /// file list.
+    /// file list or read from the package's own header.
     public var source: String?
     public var fields: [Field]
 
@@ -38,6 +41,7 @@ public struct PackageManifest: Equatable, Sendable {
         case .nupkg: return nuget(zip)
         case .vsix: return vsCode(zip) ?? visualStudio(zip)
         case .xpi: return firefox(zip)
+        case .crx: return chrome(zip)
         case .apk: return android(zip, kind: "Android app", isBundle: false)
         case .aab: return android(zip, kind: "Android App Bundle", isBundle: true)
         }
@@ -205,9 +209,23 @@ public struct PackageManifest: Equatable, Sendable {
         ]))
     }
 
-    // MARK: - Firefox
+    // MARK: - Browser extensions
 
     private static func firefox(_ zip: ZipReader) -> PackageManifest? {
+        webExtension(zip, kind: "Firefox add-on") { json in
+            let settings = (json["browser_specific_settings"] ?? json["applications"]) as? [String: Any]
+            return (settings?["gecko"] as? [String: Any])?["id"] as? String
+        }
+    }
+
+    /// A Chrome extension's ID comes from its CRX header, not its manifest.
+    private static func chrome(_ zip: ZipReader) -> PackageManifest? {
+        webExtension(zip, kind: "Chrome extension") { _ in chromeExtensionID(zip) }
+    }
+
+    /// A WebExtension's manifest.json, as Firefox and Chrome both read it.
+    private static func webExtension(_ zip: ZipReader, kind: String,
+                                     id: ([String: Any]) -> String?) -> PackageManifest? {
         guard let entry = member("manifest.json", in: zip), let json = jsonObject(entry, in: zip) else { return nil }
         // "__MSG_name__" strings come from the default locale's messages.
         var messages: [String: Any] = [:]
@@ -222,17 +240,130 @@ public struct PackageManifest: Equatable, Sendable {
             let name = value.dropFirst(6).dropLast(2).lowercased()
             return (messages[name] as? [String: Any])?["message"] as? String ?? value
         }
-        let gecko = ((json["browser_specific_settings"] ?? json["applications"]) as? [String: Any])?["gecko"] as? [String: Any]
         let permissions = json["permissions"] as? [Any] ?? []
         let hosts = json["host_permissions"] as? [Any] ?? []
-        return PackageManifest(kind: "Firefox add-on", source: entry.path, fields: fields([
+        return PackageManifest(kind: kind, source: entry.path, fields: fields([
             ("Name", string("name")),
             ("Version", string("version")),
-            ("ID", gecko?["id"] as? String),
+            ("ID", id(json)),
             ("Manifest version", (json["manifest_version"] as? NSNumber)?.stringValue),
             ("Permissions", permissions.isEmpty ? nil : "\(permissions.count)"),
             ("Host permissions", hosts.isEmpty ? nil : "\(hosts.count)"),
             ("Description", string("description")),
+        ]))
+    }
+
+    /// The extension's ID: the first 16 bytes of the SHA-256 of its public
+    /// key, written with the letters a to p. A CRX3 header records those
+    /// bytes in its signed data; a CRX2 header carries the key itself.
+    static func chromeExtensionID(_ zip: ZipReader) -> String? {
+        guard let crx = zip.crx, crx.length <= 1 << 20,
+              let header = try? zip.rawBytes(at: 0, count: Int(crx.length)), header.count == Int(crx.length) else {
+            return nil
+        }
+        var id: [UInt8]
+        switch crx.version {
+        case 3:
+            // CrxFileHeader.signed_header_data (field 10000) is a SignedData
+            // message, whose crx_id (field 1) holds the bytes.
+            guard let signed = protobufBytes(field: 10000, in: header[12...]),
+                  let bytes = protobufBytes(field: 1, in: signed) else { return nil }
+            id = Array(bytes)
+        case 2:
+            let keyLength = (0..<4).reduce(0) { $0 | Int(header[8 + $1]) << (8 * $1) }
+            guard keyLength > 0, 16 + keyLength <= header.count else { return nil }
+            id = Array(SHA256.hash(data: Data(header[16..<(16 + keyLength)])).prefix(16))
+        default:
+            return nil
+        }
+        guard id.count == 16 else { return nil }
+        let letters = id.flatMap { [$0 >> 4, $0 & 0x0F] }.map { Character(Unicode.Scalar(UInt8(ascii: "a") + $0)) }
+        return String(letters)
+    }
+
+    /// The first length-delimited field `number` of a protobuf message.
+    static func protobufBytes(field number: UInt64, in message: ArraySlice<UInt8>) -> ArraySlice<UInt8>? {
+        var index = message.startIndex
+        func varint() -> UInt64? {
+            var value: UInt64 = 0
+            var shift: UInt64 = 0
+            while index < message.endIndex, shift < 64 {
+                let byte = message[index]
+                index += 1
+                value |= UInt64(byte & 0x7F) << shift
+                if byte & 0x80 == 0 { return value }
+                shift += 7
+            }
+            return nil
+        }
+        while index < message.endIndex {
+            guard let key = varint() else { return nil }
+            switch key & 7 {
+            case 0:
+                guard varint() != nil else { return nil }
+            case 1:
+                index += 8
+            case 2:
+                guard let length = varint(), length <= UInt64(message.endIndex - index) else { return nil }
+                let end = index + Int(length)
+                if key >> 3 == number { return message[index..<end] }
+                index = end
+            case 5:
+                index += 4
+            default:
+                return nil
+            }
+        }
+        return nil
+    }
+
+    // MARK: - Linux packages
+
+    /// A .deb's `control` fields; with no readable control file, just the
+    /// package kind.
+    static func debian(control: String?, source: String?) -> PackageManifest {
+        let pairs = control.map(headerFields) ?? []
+        func field(_ key: String) -> String? { value(pairs, key) }
+        // A long Depends may wrap onto continuation lines.
+        let depends = field("Depends").map {
+            $0.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+        }
+        // Installed-Size counts KiB.
+        let installedSize = field("Installed-Size").flatMap { Int64($0) }.flatMap { kib -> String? in
+            guard kib >= 0, kib <= Int64.max / 1024 else { return nil }
+            return ByteCountFormatter.string(fromByteCount: kib * 1024, countStyle: .file)
+        }
+        return PackageManifest(kind: "Debian package", source: source, fields: fields([
+            ("Package", field("Package")),
+            ("Version", field("Version")),
+            ("Architecture", field("Architecture")),
+            ("Maintainer", field("Maintainer")),
+            // The first line is the synopsis; the rest is the long description.
+            ("Description", field("Description")?.split(separator: "\n", maxSplits: 1).first.map(String.init)),
+            ("Depends", depends),
+            ("Installed size", installedSize),
+            ("Homepage", field("Homepage")),
+        ]))
+    }
+
+    /// An .rpm's header fields. The version carries its epoch, if any, the
+    /// way rpm writes it ("1:2.0").
+    static func rpm(_ header: RPMHeader, isSource: Bool) -> PackageManifest {
+        typealias Tag = RPMHeader.Tag
+        var version = header.string(Tag.version)
+        if let epoch = header.integers(Tag.epoch)?.first, let plain = version { version = "\(epoch):\(plain)" }
+        let size = header.integers(Tag.longInstalledSize)?.first ?? header.integers(Tag.installedSize)?.first
+        return PackageManifest(kind: isSource ? "Source RPM" : "RPM package", source: nil, fields: fields([
+            ("Name", header.string(Tag.name)),
+            ("Version", version),
+            ("Release", header.string(Tag.release)),
+            ("Architecture", header.string(Tag.architecture)),
+            ("Summary", header.string(Tag.summary)),
+            ("License", header.string(Tag.license)),
+            ("URL", header.string(Tag.url)),
+            ("Packager", header.string(Tag.packager)),
+            ("Vendor", header.string(Tag.vendor)),
+            ("Installed size", size.map { ByteCountFormatter.string(fromByteCount: Int64(clamping: $0), countStyle: .file) }),
         ]))
     }
 

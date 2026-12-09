@@ -387,6 +387,55 @@ body {
   border-left-color: var(--accent);
 }
 
+/* Mermaid files: one diagram, centred and shrunk to fit the window. */
+
+.mermaid-view {
+  display: flex;
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 24px;
+}
+
+/* Auto margins centre the diagram, and unlike centring with the flex
+   properties they don't push a diagram bigger than the window out of reach. */
+.mermaid-view > .mermaid-block { margin: auto; }
+.mermaid-view > .mermaid-block > svg { display: block; }
+.mermaid-view.zoomable { cursor: zoom-in; }
+.mermaid-view.zoomable.full-size { cursor: zoom-out; }
+
+/* Nothing shows while the diagram draws, and the source only if that's slow. */
+.mermaid-view > .mermaid-block:not(:has(> svg, > .render-error)) {
+  opacity: 0;
+  animation: mermaid-reveal 0.2s 1.5s forwards;
+}
+@keyframes mermaid-reveal { to { opacity: 1; } }
+
+/* A diagram Mermaid can't draw: its error, then the source. */
+.mermaid-view:has(> .mermaid-block > .render-error) { display: block; }
+.mermaid-view > .mermaid-block:has(> .render-error) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 840px;
+  margin: 0 auto;
+}
+.mermaid-view > .mermaid-block > pre {
+  margin: 0;
+  padding: 14px 16px;
+  overflow: auto;
+  font: var(--code-size)/1.45 var(--mono);
+  background: var(--subtle-bg);
+  border-radius: 6px;
+  tab-size: 4;
+}
+.mermaid-view > .mermaid-block > .render-error {
+  order: -1;
+  padding: 0;
+  color: var(--del-fg);
+  background: none;
+  white-space: pre-wrap;
+}
+
 /* Diffs */
 
 .diff-view {
@@ -690,4 +739,47 @@ table.diff tr.eof .marker { font-style: normal; }
   .nb-view { padding: 12px; }
   .nb-input, .nb-output, .nb-markdown, .nb-raw { grid-template-columns: minmax(0, 1fr); }
   .nb-prompt { display: none; }
+}
+
+/* 3D models (model.html): the canvas fills the page, and the status line
+   sits over it while the model loads or in place of one that can't be shown. */
+
+.model-view {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+.model-view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.model-view canvas:active { cursor: grabbing; }
+
+.model-status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  font: 13px var(--sans);
+  pointer-events: none;
+}
+
+.model-status-title { font-size: 14px; font-weight: 600; }
+
+/* Models that load quickly never show the loading line. */
+.model-status.loading { animation: model-status-in 0.2s ease-out 0.4s both; }
+
+@keyframes model-status-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }

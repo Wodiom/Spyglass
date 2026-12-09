@@ -18,8 +18,9 @@ settings:
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: "V8K8L3ZSD5"
     ENABLE_HARDENED_RUNTIME: YES
-    # System bzip2 has no Swift module in the SDK; this module map exposes it.
-    SWIFT_INCLUDE_PATHS: $(SRCROOT)/SpyglassKit/CBzip2
+    # System bzip2 and libarchive have no Swift module in the SDK (libarchive
+    # ships no headers at all); these module maps expose them.
+    SWIFT_INCLUDE_PATHS: $(SRCROOT)/SpyglassKit/CBzip2 $(SRCROOT)/SpyglassKit/CLibArchive
 
 packages:
   Sparkle:
@@ -27,9 +28,10 @@ packages:
     from: "2.9.5"
 
 targetTemplates:
-  # The web previews' shell and vendored JS, copied to Resources/Web with
-  # their folder layout intact (KaTeX's CSS finds its fonts by relative path).
-  # WebRenderer loads them from there in the extension and in the harness.
+  # The web previews' shell, the 3D model page and vendored JS, copied to
+  # Resources/Web with their folder layout intact (KaTeX's CSS finds its fonts
+  # by relative path). WebRenderer loads them from there in the extension and
+  # in the harness.
   WebPreviewResources:
     sources:
       - path: Preview/Web/shell.html
@@ -43,6 +45,16 @@ targetTemplates:
             destination: resources
             subpath: Web
       - path: Preview/Web/app.css
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Web
+      - path: Preview/Web/model.html
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Web
+      - path: Preview/Web/model.js
         buildPhase:
           copyFiles:
             destination: resources
@@ -84,6 +96,8 @@ targets:
         CODE_SIGN_ENTITLEMENTS: App/App.entitlements
     dependencies:
       - target: SpyglassKit
+      # SpyglassKit is static, so each target linking it links what it uses.
+      - sdk: libarchive.tbd
       - target: SpyglassPreview
         embed: true
       - target: SpyglassThumbnail
@@ -101,6 +115,8 @@ targets:
           - Web/shell.html
           - Web/app.js
           - Web/app.css
+          - Web/model.html
+          - Web/model.js
           - Web/vendor
       - path: GoogleOAuth.plist
         buildPhase: resources
@@ -112,6 +128,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Preview/Preview.entitlements
     dependencies:
       - target: SpyglassKit
+      - sdk: libarchive.tbd
 
   # Finder thumbnails for Google stubs, drawn from the cached Drive PDF.
   SpyglassThumbnail:
@@ -126,6 +143,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Thumbnail/Thumbnail.entitlements
     dependencies:
       - target: SpyglassKit
+      - sdk: libarchive.tbd
 
   # Dev tool: renders files through FormatPreview and writes PNGs, so
   # renderers can be checked visually without installing the extension.
@@ -150,6 +168,7 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
     dependencies:
       - target: SpyglassKit
+      - sdk: libarchive.tbd
 
   # Unit tests for the pure logic in SpyglassKit.
   SpyglassKitTests:
@@ -165,6 +184,7 @@ targets:
         DEVELOPMENT_TEAM: ""
     dependencies:
       - target: SpyglassKit
+      - sdk: libarchive.tbd
 
 schemes:
   Spyglass:

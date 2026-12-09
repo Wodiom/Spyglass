@@ -2,10 +2,12 @@ import AppKit
 import SwiftUI
 import SpyglassKit
 
-/// `.zip`, `.tar`, `.gz`, `.tgz`, `.bz2`, `.xz`, `.iso`: the archive's files
-/// as a tree, under a one-line summary. Zip-based packages (`.jar`, `.whl`,
-/// `.apk`...) add their manifest's fields above it. Lists only; nothing is
-/// extracted.
+/// `.zip`, `.tar`, `.gz`, `.tgz`, `.bz2`, `.xz`, `.iso`, and through the
+/// system libarchive `.7z`, `.rar`, `.cab`, `.lzh`, `.cpio`, `.xar`: the
+/// archive's files as a tree, under a one-line summary. Packages add their
+/// own fields above it: zip-based ones (`.jar`, `.whl`, `.apk`, `.crx`...)
+/// from their manifest, `.deb` from its control file, `.rpm` from its
+/// header. Lists only; nothing is extracted.
 @MainActor
 struct ArchiveRenderer: PreviewRenderer {
 
@@ -17,6 +19,8 @@ struct ArchiveRenderer: PreviewRenderer {
             var manifest: PackageManifest?
             if let package {
                 (listing, manifest) = try ArchiveReader.listPackage(url, type: package)
+            } else if format == .deb || format == .rpm {
+                (listing, manifest) = try ArchiveReader.listPackage(url, format: format)
             } else {
                 listing = try ArchiveReader.list(url, format: format)
             }
@@ -74,16 +78,26 @@ struct ArchiveRenderer: PreviewRenderer {
         if let volume = listing.volumeName {
             parts.append("Volume “\(volume)”")
         }
+        var unreadable = false
+        if case .unsupportedCompression = listing.incomplete { unreadable = true }
         if listing.isSingleFile {
             parts.append("1 compressed file")
         } else if tree.fileCount == 0 && tree.folderCount == 0 {
+            if listing.incomplete == .encrypted || unreadable {
+                // Nothing could be listed, so there's no total to show either.
+                parts.append(unreadable ? "Files can't be listed" : "Encrypted file list")
+                if let archiveSize { parts.append(bytes(archiveSize) + " on disk") }
+                return parts.joined(separator: " · ")
+            }
             parts.append(format == .iso ? "Empty disc image" : "Empty archive")
         } else {
             var counts = [count(tree.fileCount, "file", "files")]
             if tree.folderCount > 0 { counts.append(count(tree.folderCount, "folder", "folders")) }
             parts.append(counts.joined(separator: ", "))
         }
-        if format == .tar || format == .iso {
+        // tar and cpio store files as they are; so does a package whose
+        // own parts are listed in place of its files.
+        if format == .tar || format == .iso || format == .cpio || unreadable {
             parts.append(bytes(tree.totalSize) + " of files")
             if let archiveSize { parts.append(bytes(archiveSize) + " on disk") }
         } else {
@@ -104,7 +118,12 @@ struct ArchiveRenderer: PreviewRenderer {
             return "Showing the first \(listing.entries.count.formatted()) entries"
         case .workLimit(let bytesRead):
             let amount = bytes(bytesRead)
-            if format == .tar || format == .iso { return "Listing stopped after reading \(amount)" }
+            switch format {
+            case .tar, .iso, .sevenZip, .rar, .cab, .lha, .cpio, .xar:
+                return "Listing stopped after reading \(amount)"
+            default:
+                break
+            }
             if listing.isSingleFile {
                 return format == .gzip
                     ? "Stopped decompressing after \(amount); the size shown comes from the gzip trailer"
@@ -115,6 +134,15 @@ struct ArchiveRenderer: PreviewRenderer {
             return listing.isSingleFile
                 ? "\(reason). The size shown is what decompressed before the damage."
                 : "\(reason). Showing the entries before the damage."
+        case .encrypted:
+            return listing.entries.isEmpty
+                ? "The file list is encrypted and can't be shown without the password"
+                : "The rest of the file list is encrypted. Showing the entries before it."
+        case .unsupportedCompression(let method):
+            return listing.entries.isEmpty
+                ? "The files are compressed with \(method), which Spyglass can't decompress"
+                : "The package's files are compressed with \(method), which Spyglass can't decompress. "
+                    + "Showing the parts of the package instead."
         }
     }
 

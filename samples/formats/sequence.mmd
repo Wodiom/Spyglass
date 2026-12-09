@@ -1,0 +1,18 @@
+%% A Mermaid diagram with the .mmd extension that MultiMarkdown also uses.
+sequenceDiagram
+    autonumber
+    actor User
+    participant Finder
+    participant QL as Quick Look
+    participant Ext as Spyglass extension
+    User->>Finder: Press Space on report.qmd
+    Finder->>QL: Preview request
+    QL->>Ext: preparePreviewOfFile(at:)
+    Ext->>Ext: Route by extension
+    alt renders in time
+        Ext-->>QL: Rendered Markdown
+    else takes longer than 2 seconds
+        Ext-->>QL: Plain text
+    end
+    QL-->>User: Preview window
+    Note over Ext: Edits to the file reload the preview in place

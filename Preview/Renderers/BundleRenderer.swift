@@ -2,10 +2,11 @@ import AppKit
 import SwiftUI
 import SpyglassKit
 
-/// `.app`, `.ipa`, `.pkg`, `.dmg`, `.framework`: an info card with the
-/// icon, then General, Signing, Provisioning, Entitlements and Contents
-/// sections for whatever the file reveals. Rows that can't be read are
-/// left out.
+/// `.app`, `.ipa`, `.pkg`, `.dmg`, `.framework`, `.xcframework`,
+/// `.xcarchive`, `.dSYM`, and extensions, kexts and other plug-ins: an
+/// info card with the icon, then General, Signing, Provisioning,
+/// Entitlements and Contents sections for whatever the file reveals. Rows
+/// that can't be read are left out.
 @MainActor
 struct BundleRenderer: PreviewRenderer {
 
@@ -73,6 +74,10 @@ struct BundleCard: Sendable {
         case .pkg: return package(try PackageInfo.read(at: url), url: url)
         case .dmg: return diskImage(try DiskImageInfo.read(at: url), url: url)
         case .framework: return framework(try BundleInfo.readFramework(at: url), url: url)
+        case .xcframework: return xcframework(try XCFrameworkInfo.read(at: url))
+        case .xcarchive: return xcarchive(try XcodeArchiveInfo.read(at: url))
+        case .dsym: return debugSymbols(try DSYMInfo.read(at: url), url: url)
+        case .plugin: return plugin(try PluginInfo.read(at: url))
         }
     }
 
@@ -147,6 +152,143 @@ struct BundleCard: Sendable {
         Section(title: "Entitlements (\(rows.count))",
                 rows: rows.map { Row(label: $0.key, value: $0.value) },
                 style: .properties)
+    }
+
+    // MARK: - Extensions, kexts and plug-ins
+
+    private static func plugin(_ plugin: PluginInfo) -> BundleCard {
+        let info = plugin.bundle
+        var card = BundleCard(title: info.name, subtitle: subtitle(plugin.kind.displayName, info))
+        var general = general(info)
+        let libraries = plugin.kernelLibraryCount.map { count in
+            count == 0 ? "No libraries" : count == 1 ? "1 library" : "\(count.formatted()) libraries"
+        }
+        general.rows += rows([
+            ("Extension point", plugin.extensionPoint),
+            ("Principal class", plugin.principalClass),
+            ("Service type", plugin.serviceType),
+            ("Links against", libraries),
+        ])
+        card.sections.append(general)
+        if !plugin.contentTypes.isEmpty {
+            card.sections.append(Section(title: "Content types (\(plugin.contentTypes.count))",
+                                         rows: plugin.contentTypes.map { Row(label: $0, value: "") },
+                                         style: .properties, startsCollapsed: plugin.contentTypes.count > 12))
+        }
+        if let signing = info.signing { card.sections.append(signingSection(signing)) }
+        if case .signed(let signature) = info.signing, !signature.entitlements.isEmpty {
+            card.sections.append(entitlements(signature.entitlements))
+        }
+        return card
+    }
+
+    // MARK: - XCFrameworks, archives and dSYMs
+
+    private static func xcframework(_ info: XCFrameworkInfo) -> BundleCard {
+        let count = info.libraries.count
+        var card = BundleCard(title: info.name,
+                              subtitle: "XCFramework · " + (count == 1 ? "1 library" : "\(count.formatted()) libraries"))
+        card.sections.append(Section(title: "General", rows: rows([
+            ("Platforms", list(info.libraries.map(\.platform), separator: ", ")),
+            ("Total size", info.totalSize.map(bytes)),
+            ("Format version", info.formatVersion),
+        ])))
+        if !info.libraries.isEmpty {
+            card.sections.append(Section(title: "Libraries", rows: info.libraries.map { library in
+                let detail = [
+                    list(library.architectures, separator: ", "),
+                    library.kind.map { "\($0.rawValue) (\(library.path))" } ?? library.path,
+                    library.hasDebugSymbols ? "Includes debug symbols" : nil,
+                ].compactMap { $0 }
+                return Row(label: library.platform, value: detail.joined(separator: "\n"))
+            }))
+        }
+        if let signing = info.signing { card.sections.append(signingSection(signing)) }
+        return card
+    }
+
+    private static func xcarchive(_ info: XcodeArchiveInfo) -> BundleCard {
+        var subtitle = "Xcode archive"
+        if let app = info.application {
+            switch (app.version, app.build) {
+            case let (version?, build?) where version != build: subtitle += " · Version \(version) (\(build))"
+            case let (version?, _): subtitle += " · Version \(version)"
+            case let (nil, build?): subtitle += " · Build \(build)"
+            case (nil, nil): break
+            }
+        }
+        var card = BundleCard(title: info.name, subtitle: subtitle)
+        card.sections.append(Section(title: "General", rows: rows([
+            ("Scheme", info.scheme),
+            ("Created", info.created.map(date)),
+            ("Archive version", info.archiveVersion),
+        ])))
+        if let app = info.application {
+            card.sections.append(Section(title: "Application", rows: rows([
+                ("Bundle ID", app.bundleIdentifier),
+                ("Version", app.version),
+                ("Build", app.build),
+                ("Architectures", list(app.architectures, separator: ", ")),
+                ("Signing identity", app.signingIdentity),
+                ("Team ID", app.team),
+                ("Path", app.path),
+            ])))
+        }
+        if !info.products.isEmpty {
+            card.sections.append(Section(title: "Products (\(info.products.count))",
+                                         rows: info.products.map { Row(label: $0, value: "") },
+                                         style: .properties, startsCollapsed: info.products.count > 12))
+        }
+        if info.debugSymbolCount > 0 {
+            var rows = info.debugSymbols.map { symbols in
+                Row(label: symbols.name, value: uuidLines(symbols.slices))
+            }
+            let unread = info.debugSymbolCount - info.debugSymbols.count
+            if unread > 0 { rows.append(Row(label: "…and \(unread.formatted()) more", value: "")) }
+            card.sections.append(Section(title: "dSYMs (\(info.debugSymbolCount.formatted()))", rows: rows,
+                                         style: .properties, startsCollapsed: info.debugSymbolCount > 12))
+        }
+        return card
+    }
+
+    private static func debugSymbols(_ info: DSYMInfo, url: URL) -> BundleCard {
+        var subtitle = "Debug symbols"
+        switch (info.version, info.build) {
+        case let (version?, build?) where version != build: subtitle += " · Version \(version) (\(build))"
+        case let (version?, _): subtitle += " · Version \(version)"
+        case let (nil, build?): subtitle += " · Build \(build)"
+        case (nil, nil): break
+        }
+        var card = BundleCard(title: url.deletingPathExtension().lastPathComponent, subtitle: subtitle)
+        card.sections.append(Section(title: "General", rows: rows([
+            ("Bundle ID", info.bundleIdentifier),
+            ("Version", info.version),
+            ("Build", info.build),
+            ("Total size", info.totalSize.map(bytes)),
+        ])))
+        for file in info.files {
+            var section = Section(title: file.name, rows: [])
+            if let problem = file.problem {
+                section.rows.append(Row(label: "File", value: problem, isWarning: true))
+            } else {
+                section.rows += file.slices.map { slice in
+                    Row(label: "UUID (\(slice.architecture))", value: slice.uuid?.uuidString ?? "None recorded")
+                }
+            }
+            section.rows += rows([("Size", file.size.map(bytes))])
+            card.sections.append(section)
+        }
+        if info.fileCount > info.files.count {
+            card.sections.append(Section(title: "More", rows: [
+                Row(label: "Not shown", value: "\((info.fileCount - info.files.count).formatted()) more DWARF files"),
+            ]))
+        }
+        return card
+    }
+
+    /// "arm64  UUID" lines, one per architecture.
+    private static func uuidLines(_ slices: [DSYMInfo.Slice]) -> String {
+        slices.map { "\($0.architecture)  \($0.uuid?.uuidString ?? "no UUID")" }.joined(separator: "\n")
     }
 
     // MARK: - Frameworks

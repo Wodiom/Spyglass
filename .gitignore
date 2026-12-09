@@ -30,3 +30,8 @@ dmg/dist/
 # Media kit: large images, kept out of git
 mediakit/
 dmg/Spyglass-*.dmg
+
+# Local editor and planning files
+.lantern/
+casa/
+docs/superpowers/

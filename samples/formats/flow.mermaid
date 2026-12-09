@@ -1,0 +1,15 @@
+---
+title: How a preview is chosen
+---
+flowchart LR
+    space([Space in Finder]) --> ql{Quick Look}
+    ql -->|Google Docs stub| drive[Drive cache]
+    ql -->|any other file| route[Route by name, then type]
+    drive --> pdf[(Cached PDF)]
+    drive -.->|nothing cached| card[Offline card]
+    route --> markdown[Markdown]
+    route --> code[Code]
+    route --> mermaid[Mermaid diagram]
+    route --> table[Table]
+    %% Every renderer falls back to plain text, then a file card.
+    markdown & code & mermaid & table -.->|on failure| text[Plain text]

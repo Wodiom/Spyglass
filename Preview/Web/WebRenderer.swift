@@ -6,10 +6,11 @@ import WebKit
 
 private let log = Logger(subsystem: "com.spyglass.app.preview", category: "web")
 
-/// What the web shell (`Web/shell.html`) renders. Encoded as JSON and
-/// injected as `window.spyglassPayload` before the page's own scripts run.
+/// What the web shell (`Web/shell.html`), or the model page in model mode,
+/// renders. Encoded as JSON and injected as `window.spyglassPayload` before
+/// the page's own scripts run.
 struct WebPayload: Encodable, Sendable {
-    enum Mode: String, Encodable, Sendable { case code, markdown, diff, notebook }
+    enum Mode: String, Encodable, Sendable { case code, markdown, diff, notebook, mermaid, model }
 
     var mode: Mode
     var text = ""
@@ -23,11 +24,16 @@ struct WebPayload: Encodable, Sendable {
     var highlightLimit: Int?
     /// The previewed file's folder, which Markdown's relative images resolve against.
     var baseURL: String?
+    /// Markdown mode: metadata already split off `text` (MultiMarkdown's),
+    /// shown like front matter. nil lets the page find YAML front matter.
+    var frontMatter: String?
     /// Diff mode: the parsed patch.
     var files: [UnifiedDiff.File]?
     var preamble: String?
     /// Notebook mode: the cells, each output already reduced to what's shown.
     var notebook: Notebook?
+    /// Model mode (`model.html`): the model's URL on `ModelRenderer.scheme`.
+    var modelURL: String?
 
     init(mode: Mode, settings: PreviewSettings) {
         self.mode = mode
@@ -49,7 +55,7 @@ struct WebPayload: Encodable, Sendable {
 }
 
 /// Builds the WKWebView previews for code, structured text, Markdown, diffs
-/// and notebooks from the bundled shell.
+/// and notebooks from the bundled shell, and for 3D models from `model.html`.
 @MainActor
 enum WebRenderer {
 
@@ -66,11 +72,13 @@ enum WebRenderer {
         Bundle.main.url(forResource: "Web", withExtension: nil)
     }
 
-    /// Loads the shell with `payload` and returns once the page has finished
-    /// loading, by which point the first screenful is rendered. Throws when
-    /// the page fails to load.
+    /// Loads `page` (the shell, unless a preview has a page of its own) with
+    /// `payload` and returns once the page has finished loading, by which
+    /// point the first screenful is rendered. `schemeHandlers` serve custom
+    /// URL schemes to the page. Throws when the page fails to load.
     static func makeView(_ payload: WebPayload, settings: PreviewSettings,
-                         servesLocalImages: Bool = false) async throws -> NSView {
+                         servesLocalImages: Bool = false, page: String = "shell.html",
+                         schemeHandlers: [String: any WKURLSchemeHandler] = [:]) async throws -> NSView {
         guard let folder = resources else {
             throw RenderError.unsupported("the Web folder is missing from the bundle")
         }
@@ -85,6 +93,9 @@ enum WebRenderer {
         if servesLocalImages {
             configuration.setURLSchemeHandler(LocalImageLoader(), forURLScheme: imageScheme)
         }
+        for (scheme, handler) in schemeHandlers {
+            configuration.setURLSchemeHandler(handler, forURLScheme: scheme)
+        }
 
         let view = PreviewWebView(frame: NSRect(x: 0, y: 0, width: 900, height: 700), configuration: configuration)
         // FormatPreview applies the theme too, but only after this returns.
@@ -95,7 +106,7 @@ enum WebRenderer {
         case .light: view.appearance = NSAppearance(named: .aqua)
         case .dark: view.appearance = NSAppearance(named: .darkAqua)
         }
-        try await view.loadShell(folder.appendingPathComponent("shell.html"), readAccess: folder)
+        try await view.loadShell(folder.appendingPathComponent(page), readAccess: folder)
         return view
     }
 

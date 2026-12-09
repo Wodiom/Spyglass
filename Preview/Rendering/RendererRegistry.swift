@@ -48,6 +48,30 @@ enum RendererRegistry {
 
         case .folder:
             return FolderRenderer()
+
+        case .mermaid:
+            return MermaidRenderer()
+
+        case .stringCatalog:
+            return StringCatalogRenderer()
+
+        case .har:
+            return HARRenderer()
+
+        case .tensors:
+            return TensorRenderer()
+
+        case .parquet:
+            return ParquetRenderer()
+
+        case .wasm:
+            return WasmRenderer()
+
+        case .epub:
+            return EPUBRenderer()
+
+        case .model3d:
+            return ModelRenderer()
         }
     }
 }

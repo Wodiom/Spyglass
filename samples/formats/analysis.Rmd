@@ -1,0 +1,44 @@
+---
+title: "Penguin measurements"
+author: "Spyglass sample"
+date: "2026-10-20"
+output:
+  html_document:
+    toc: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(palmerpenguins)
+library(ggplot2)
+```
+
+## Bill length by species
+
+The mean bill length for each of the `r length(unique(penguins$species))`
+species in the data set:
+
+```{r summary}
+aggregate(bill_length_mm ~ species, data = penguins, FUN = mean)
+```
+
+## Bill shape
+
+```{r bill-plot, fig.width=5, fig.height=4, echo=FALSE}
+ggplot(penguins, aes(bill_length_mm, bill_depth_mm, colour = species)) +
+  geom_point(na.rm = TRUE) +
+  labs(x = "Bill length (mm)", y = "Bill depth (mm)")
+```
+
+knitr runs other languages too:
+
+```{python echo=FALSE}
+import statistics
+lengths = [39.1, 39.5, 40.3, 36.7]
+print(f"median: {statistics.median(lengths):.1f} mm")
+```
+
+```{r, eval=FALSE}
+# Shown, not run.
+install.packages("palmerpenguins")
+```

@@ -1,0 +1,36 @@
+Title:    Field notes
+Author:   Spyglass sample
+Date:     October 20, 2026
+Keywords: MultiMarkdown, Quick Look
+Comment:  MultiMarkdown and Mermaid share the .mmd extension. This
+          file doesn't open with a diagram keyword, so it's a document.
+
+# Field notes
+
+MultiMarkdown keeps its metadata at the top of the file, before the first
+blank line. Everything after that is ordinary Markdown.
+
+## Observations
+
+| Site   | Birds | Weather  |
+|--------|------:|----------|
+| Ridge  |    14 | Overcast |
+| Marsh  |    31 | Clear    |
+| Forest |     9 | Rain     |
+
+- [x] Count the marsh before noon
+- [ ] Revisit the ridge at dawn
+
+The marsh count was the highest of the season.[^count]
+
+> [!TIP]
+> Diagrams still work inside a document:
+
+```mermaid
+pie title Birds by site
+    "Ridge" : 14
+    "Marsh" : 31
+    "Forest" : 9
+```
+
+[^count]: Thirty-one birds, most of them redwings.

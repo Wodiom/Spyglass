@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Bundled files only: no network, no inline or injected scripts, no frames.
+     The model and the files it references come from the host's
+     spyglass-model: loader; images and buffers embedded in the model are
+     read from blob: and data: URLs. model.js loads three.js itself, after
+     the page has loaded. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file:; img-src data: blob: spyglass-model:; connect-src data: blob: spyglass-model:; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<script src="model.js"></script>
+</body>
+</html>

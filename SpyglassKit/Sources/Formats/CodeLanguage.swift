@@ -75,5 +75,9 @@ public enum CodeLanguage {
         "strings": "plaintext", "storyboard": "xml", "xib": "xml", "rss": "xml",
         "rst": "plaintext", "adoc": "asciidoc", "asciidoc": "asciidoc", "org": "plaintext",
         "srt": "plaintext", "vtt": "plaintext", "nfo": "plaintext",
+        "vb": "vbnet", "vbs": "vbscript", "qml": "qml", "vala": "vala", "scad": "openscad",
+        // No bundled grammar: shown as plain code; Razor and Liquid are mostly HTML.
+        "sol": "plaintext", "pug": "plaintext", "bicep": "plaintext",
+        "cshtml": "xml", "razor": "xml", "liquid": "xml",
     ]
 }

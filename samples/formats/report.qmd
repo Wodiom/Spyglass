@@ -1,0 +1,41 @@
+---
+title: "Quarterly report"
+author: "Spyglass sample"
+format:
+  html:
+    code-fold: true
+jupyter: python3
+---
+
+## Revenue
+
+Revenue grew every quarter, from $1.2M to $2.9M.
+
+```{python}
+#| label: fig-revenue
+#| fig-cap: "Revenue by quarter"
+import matplotlib.pyplot as plt
+
+quarters = ["Q1", "Q2", "Q3", "Q4"]
+revenue = [1.2, 1.8, 2.4, 2.9]
+plt.bar(quarters, revenue)
+plt.ylabel("Revenue ($M)")
+plt.show()
+```
+
+## Growth
+
+Quarter-on-quarter growth is $g_q = r_q / r_{q-1} - 1$.
+
+```{r}
+#| echo: false
+revenue <- c(1.2, 1.8, 2.4, 2.9)
+round(diff(revenue) / head(revenue, -1), 2)
+```
+
+## Pipeline
+
+```{mermaid}
+flowchart LR
+  A[Raw data] --> B[Clean] --> C[Model] --> D[Report]
+```

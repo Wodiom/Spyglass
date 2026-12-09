@@ -61,7 +61,7 @@ for f in "${FILES[@]}"; do
     --predicate 'process == "runningboardd" OR subsystem == "com.spyglass.app.preview"' 2>/dev/null)
   ext=$(echo "$logs" | grep -o 'Launch request for xpcservice<[^(]*' | sed 's/.*xpcservice<//' \
     | grep -i 'quicklook\|preview' | sort -u | tr '\n' ' ' || true)
-  path=$(echo "$logs" | grep -oE 'Rendered .*|Plain-text fallback|File-card fallback|Renderer failed.*|Parse failed|Webloc points outside' \
+  path=$(echo "$logs" | grep -oE 'Rendered .*|Plain-text fallback|File-card fallback|Renderer failed.*|Parse failed|points outside Google Workspace' \
     | sort -u | tr '\n' ';' || true)
   if [ -z "$path" ] && echo "$logs" | grep -q 'Preview invoked'; then path="Drive path"; fi
   printf '%-28s ext=[%s] spyglass=[%s]\n' "$(basename "$f")" "${ext% }" "${path%;}"

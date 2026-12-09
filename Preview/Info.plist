@@ -256,6 +256,93 @@
                 <string>public.object-code</string>
                 <string>com.spyglass.shared-object</string>
                 <string>com.spyglass.static-library</string>
+                <!-- Link files, read like .webloc. -->
+                <string>com.microsoft.internet-shortcut</string>
+                <string>com.apple.generic-internet-location</string>
+                <string>com.apple.file-internet-location</string>
+                <string>com.looq.rmd</string>
+                <string>com.looq.qmd</string>
+                <string>com.spyglass.rmd</string>
+                <string>com.spyglass.qmd</string>
+                <string>org.textbundle.package</string>
+                <string>com.spyglass.mermaid</string>
+                <string>com.apple.xcode.strings-dictionary</string>
+                <string>com.spyglass.json5</string>
+                <string>com.spyglass.webmanifest</string>
+                <string>com.spyglass.map</string>
+                <string>com.apple.xcode.xcstrings</string>
+                <string>com.spyglass.har</string>
+                <string>org.chromium.extension</string>
+                <string>org.7-zip.7-zip-archive</string>
+                <string>com.rarlab.rar-archive</string>
+                <string>com.microsoft.cab</string>
+                <string>public.archive.lha</string>
+                <string>public.cpio-archive</string>
+                <string>com.apple.xar-archive</string>
+                <string>com.spyglass.deb</string>
+                <string>com.spyglass.rpm</string>
+                <string>com.apple.xcframework</string>
+                <string>com.apple.xcode.archive</string>
+                <string>com.apple.xcode.dsym</string>
+                <string>com.apple.application-and-system-extension</string>
+                <string>com.apple.kernel-extension</string>
+                <string>com.apple.generic-bundle</string>
+                <string>com.apple.plugin</string>
+                <string>com.apple.xpc-service</string>
+                <string>com.apple.system-extension</string>
+                <string>com.apple.quicklook-generator</string>
+                <string>com.apple.metadata-importer</string>
+                <string>com.apple.systempreference.screen-saver</string>
+                <string>com.apple.systempreference.prefpane</string>
+                <string>com.spyglass.safetensors</string>
+                <string>com.spyglass.gguf</string>
+                <string>com.spyglass.npy</string>
+                <string>com.spyglass.npz</string>
+                <string>com.spyglass.parquet</string>
+                <string>com.spyglass.wasm</string>
+                <string>org.idpf.epub-container</string>
+                <string>com.apple.ibooks.epub</string>
+                <string>org.khronos.gltf</string>
+                <string>org.khronos.glb</string>
+                <!-- Code types: Spyglass's own imports and other apps' names. -->
+                <string>com.spyglass.source.go</string>
+                <string>com.spyglass.source.rust</string>
+                <string>com.spyglass.source.vbnet</string>
+                <string>com.spyglass.source.vbscript</string>
+                <string>com.microsoft.c-sharp</string>
+                <string>com.mips.mips-assembler</string>
+                <string>com.microsoft.visual-basic</string>
+                <string>com.sass-lang.scss</string>
+                <string>io.qt.qml-source</string>
+                <string>net.common-lisp.lisp</string>
+                <string>org.cloture.cloture</string>
+                <string>org.coffeescript.coffeescript</string>
+                <string>org.dartlang.dart</string>
+                <string>org.dlang.d</string>
+                <string>org.gnome.vala-source</string>
+                <string>org.golang.go-source</string>
+                <string>org.haskell.haskell</string>
+                <string>org.julialang.julia</string>
+                <string>org.kotlinlang.kotlin-source</string>
+                <string>org.ocaml.ocaml</string>
+                <string>org.openscad.scad-source</string>
+                <string>org.orgmode</string>
+                <string>org.scala-lang.scala</string>
+                <string>org.scheme-reports.scheme-source</string>
+                <string>org.sml-family.standard-ml</string>
+                <string>org.tug.tex</string>
+                <string>org.vuejs.source</string>
+                <string>public.elixir-source</string>
+                <string>public.erlang-source</string>
+                <string>public.jsx-source</string>
+                <string>public.lua-source</string>
+                <string>public.typescript</string>
+                <string>tk.tcl.tcl</string>
+                <string>com.microsoft.bicep-source</string>
+                <string>com.microsoft.razor-source</string>
+                <string>com.pugjs.pug-source</string>
+                <string>org.shopify.liquid-source</string>
+                <string>org.soliditylang.solidity-source</string>
             </array>
         </dict>
     </dict>
