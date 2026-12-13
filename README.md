@@ -43,22 +43,22 @@ macOS keeps `.txt` and `.csv` for its own preview, so Spyglass leaves those alon
 
 ## Pricing
 
-Every format preview is free for 7 days, starting the first time you open the app. You don't need a card.
+Spyglass is a paid app. It asks for a license key the first time you open it, and until it has one, Quick Look shows a note asking for the key instead of a preview.
 
 | Plan | Price | Includes |
 |---|---|---|
-| Spyglass Pro | $12 once | Every format preview, for good |
+| Spyglass Pro | $9 once | Every format preview, for good |
 | Spyglass Drive | $4 a month | Everything in Pro, plus rendered Google Drive documents and their Finder thumbnails |
 
-After the trial, files without a plan still open in Quick Look as plain text or a short file summary. The Google Drive info card (title, owner and a link to open the document) is always free.
+A Drive membership that ends doesn't fall back to Pro; buy Pro to keep format previews.
 
 If you bought Spyglass 1.0, your key still works and now includes Spyglass Drive at no charge.
 
-Buy at [magicelklabs.com/spyglass](https://magicelklabs.com/spyglass), then paste your license key into Spyglass Settings, under Plan. Polar keeps the key on your purchases page at [polar.sh/magicelklabs/portal](https://polar.sh/magicelklabs/portal); sign in there with the email you bought with. Keys bought on Gumroad before the move to Polar still work. Settings opens from the Spyglass menu-bar icon.
+Buy at [magicelklabs.com/spyglass](https://magicelklabs.com/spyglass), then paste your license key into the window Spyglass shows when you open it (or later in Settings, under Plan). Polar keeps the key on your purchases page at [polar.sh/magicelklabs/portal](https://polar.sh/magicelklabs/portal); sign in there with the email you bought with. Keys bought on Gumroad before the move to Polar still work. Settings opens from the Spyglass menu-bar icon.
 
 ## Install
 
-1. [Download Spyglass](https://github.com/magicelk235/spyglass/releases/latest/download/Spyglass.dmg), drag it to Applications and open it once. It runs from the menu bar.
+1. [Download Spyglass](https://github.com/magicelk235/spyglass/releases/latest/download/Spyglass.dmg), drag it to Applications, open it and paste your license key. It runs from the menu bar.
 2. Select a file in Finder and press Space.
 
 Or with Homebrew:
@@ -73,9 +73,9 @@ For Google Drive previews on the Drive plan, open Settings from the menu-bar ico
 
 ## Privacy
 
-Format previews happen entirely on your Mac and never touch the network. Spyglass reads the file you're previewing and, when needed, files next to it (images in a Markdown file, sizes inside a folder). The only thing it keeps is a small tally of how many previews it showed this week, by format, which Settings displays. File names aren't recorded. RAR, 7z and tar comics are unpacked page by page into a private temporary folder that's deleted when the preview closes.
+Format previews happen entirely on your Mac and never touch the network. Spyglass reads the file you're previewing and, when needed, files next to it (images in a Markdown file, sizes inside a folder). The only thing it keeps is a small tally of how many files you previewed this week, by format. File names aren't recorded. RAR, 7z and tar comics are unpacked page by page into a private temporary folder that's deleted when the preview closes.
 
-Only two things leave your Mac. On the Drive plan, Spyglass asks Google for your own documents with read-only access and keeps the sign-in token in your Keychain. And when you press a Buy button in the app, the Polar checkout link includes how far into the trial you are, your most-used format and a rough count of this week's previews, so we can tell which kinds of use lead to a purchase. Nothing is sent at any other time. There is no Spyglass server.
+Only two things leave your Mac. On the Drive plan, Spyglass asks Google for your own documents with read-only access and keeps the sign-in token in your Keychain. And when you press a Buy button in the app, the Polar checkout link includes your most-used format and a rough count of this week's previews, so we can tell which kinds of use lead to a purchase. Nothing is sent at any other time. There is no Spyglass server.
 
 ## License
 
