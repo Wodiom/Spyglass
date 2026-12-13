@@ -130,7 +130,7 @@ if [ "${NOTARIZE:-0}" = "1" ]; then
   GEN="$DD/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast"
   [ -x "$GEN" ] || { echo "FAILED: generate_appcast not found at $GEN"; exit 1; }
   "$GEN" --account spyglass "$DIST" -o "$DIST/appcast.xml" \
-    --download-url-prefix "https://github.com/magicelk235/spyglass/releases/download/v$VERSION/"
+    --download-url-prefix "https://github.com/Wodiom/Spyglass/releases/download/v$VERSION/"
   echo "==> Update feed: $DIST/appcast.xml"
   echo
   echo "Publish (tag MUST be v$VERSION or the feed's download URLs 404):"
