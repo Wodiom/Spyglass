@@ -127,7 +127,7 @@ public struct UsageStats {
 /// The Polar checkout link the app opens when the user presses Buy.
 ///
 /// The UTM tags are the only usage data Spyglass ever shares, and only on
-/// that click: which button, how far into the trial, the most-used format,
+/// that click: which button, whether a plan is already owned, the most-used format,
 /// and a coarse bucket of this week's previews. Polar copies them into the
 /// order's metadata, so each sale says what kind of use led to it.
 public enum CheckoutLink {
@@ -154,12 +154,7 @@ public enum CheckoutLink {
     }
 
     static func campaign(_ access: LicenseStore.Access) -> String {
-        switch access {
-        case .trial(let days) where days >= 5: return "trial-early"
-        case .trial:                           return "trial-late"
-        case .pro, .proAndDrive:               return "pro"
-        case .expired, .notStarted:            return "expired"
-        }
+        access == .unlicensed ? "unlicensed" : "pro"
     }
 
     /// Coarse on purpose: a handful of values per tag, and nothing close to a

@@ -1,12 +1,11 @@
 import SwiftUI
 import SpyglassKit
 
-/// Trial status and unlocking for anyone without a plan; the owned plan,
+/// The key field and Buy links for anyone without a plan; the owned plan,
 /// with a Drive upgrade for Pro, for everyone else.
 struct PlanSettingsPane: View {
     @EnvironmentObject private var license: LicenseModel
 
-    @State private var licenseInput = ""
     @State private var confirmingDeactivate = false
     @State private var week = UsageStats.inApp().week()
 
@@ -15,7 +14,7 @@ struct PlanSettingsPane: View {
             switch license.access {
             case .pro, .proAndDrive:
                 ownedSection
-            case .notStarted, .trial, .expired:
+            case .unlicensed:
                 unlockSection
             }
         }
@@ -23,7 +22,7 @@ struct PlanSettingsPane: View {
         .scrollContentBackground(.hidden)
         .contentMargins(.top, 8, for: .scrollContent)
         .onAppear {
-            // The trial counts down and the week rolls over while the app runs.
+            // The week rolls over while the app runs.
             license.refresh()
             week = UsageStats.inApp().week()
         }
@@ -38,7 +37,7 @@ struct PlanSettingsPane: View {
                 Button("Deactivate", role: .destructive) { license.deactivate() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Rich previews stop until you paste your license key again.")
+                Text("Previews stop until you paste your license key again.")
             }
             if license.access == .pro {
                 if week.drive > 0 {
@@ -48,7 +47,7 @@ struct PlanSettingsPane: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
-                Link(destination: checkout(.drive, .driveUpgrade)) {
+                Link(destination: CheckoutLink.url(plan: .drive, button: .driveUpgrade, access: license.access, week: week)) {
                     Label("Add Google Drive previews: $4/month", systemImage: "icloud")
                 }
             }
@@ -61,52 +60,12 @@ struct PlanSettingsPane: View {
 
     private var unlockSection: some View {
         Section {
-            HStack(spacing: 8) {
-                TextField("License key", text: $licenseInput)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(activate)
-                Button(license.activating ? "Checking…" : "Unlock", action: activate)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(license.activating || licenseInput.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            if let error = license.error {
-                Text(error).font(.callout).foregroundStyle(.red)
-            }
-            if let summary = week.summary {
-                Label(summary, systemImage: "chart.bar")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            Link(destination: checkout(.pro, .pro)) {
-                Label("Spyglass Pro: $12 once", systemImage: "cart")
-            }
-            Link(destination: checkout(.drive, .drive)) {
-                Label("Spyglass Drive: $4/month", systemImage: "icloud")
-            }
+            LicenseKeyField(license: license)
+            BuyLinks(access: license.access, week: week)
         } header: {
-            Text(trialHeadline)
-        }
-    }
-
-    /// Opens Polar checkout directly, tagged with this week's usage (see
-    /// CheckoutLink for exactly what is shared).
-    private func checkout(_ plan: LicenseStore.Plan, _ button: CheckoutLink.Button) -> URL {
-        CheckoutLink.url(plan: plan, button: button, access: license.access, week: week)
-    }
-
-    private var trialHeadline: String {
-        switch license.access {
-        case .trial(let days): return days == 1 ? "Free trial: last day" : "Free trial: \(days) days left"
-        case .expired:         return license.plan == .drive ? "Drive membership ended" : "Free trial ended"
-        default:               return "Free trial"
-        }
-    }
-
-    private func activate() {
-        let key = licenseInput
-        Task {
-            await license.activate(key)
-            if license.error == nil { licenseInput = "" }
+            if license.plan == .drive {
+                Text("Drive membership ended")
+            }
         }
     }
 }

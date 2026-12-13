@@ -97,14 +97,10 @@ final class UsageStatsTests: XCTestCase {
         XCTAssertEqual(CheckoutLink.bucket(200), "200+")
     }
 
-    func testCampaignFollowsTheTrial() {
-        XCTAssertEqual(CheckoutLink.campaign(.trial(daysLeft: 7)), "trial-early")
-        XCTAssertEqual(CheckoutLink.campaign(.trial(daysLeft: 5)), "trial-early")
-        XCTAssertEqual(CheckoutLink.campaign(.trial(daysLeft: 4)), "trial-late")
-        XCTAssertEqual(CheckoutLink.campaign(.trial(daysLeft: 1)), "trial-late")
-        XCTAssertEqual(CheckoutLink.campaign(.expired), "expired")
-        XCTAssertEqual(CheckoutLink.campaign(.notStarted), "expired")
+    func testCampaignSaysWhetherAPlanIsOwned() {
+        XCTAssertEqual(CheckoutLink.campaign(.unlicensed), "unlicensed")
         XCTAssertEqual(CheckoutLink.campaign(.pro), "pro")
+        XCTAssertEqual(CheckoutLink.campaign(.proAndDrive), "pro")
     }
 
     /// The link opens the plan's Polar checkout and carries every tag, which
@@ -113,7 +109,7 @@ final class UsageStatsTests: XCTestCase {
         let s = stats()
         for _ in 0..<12 { s.record(.markdown, now: now) }
         s.record(.code, now: now)
-        let url = CheckoutLink.url(plan: .pro, button: .pro, access: .trial(daysLeft: 2), week: s.week(now: now))
+        let url = CheckoutLink.url(plan: .pro, button: .pro, access: .unlicensed, week: s.week(now: now))
         let parts = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
         XCTAssertEqual(parts.host, "buy.polar.sh")
         XCTAssertEqual(parts.path, "/polar_cl_DfMvRZc8P5OMZIzuY8duXI1SfOvQdELriv42m0La9Dm")
@@ -121,7 +117,7 @@ final class UsageStatsTests: XCTestCase {
         XCTAssertEqual(query, [
             "utm_source": "spyglass-app",
             "utm_medium": "pro",
-            "utm_campaign": "trial-late",
+            "utm_campaign": "unlicensed",
             "utm_content": "markdown",
             "utm_term": "10-49",
         ])
@@ -136,7 +132,7 @@ final class UsageStatsTests: XCTestCase {
         let s = stats()
         for _ in 0..<3 { s.recordDrive(now: now) }
         s.record(.code, now: now)
-        let url = CheckoutLink.url(plan: .drive, button: .drive, access: .expired, week: s.week(now: now))
+        let url = CheckoutLink.url(plan: .drive, button: .drive, access: .unlicensed, week: s.week(now: now))
         XCTAssertTrue(url.absoluteString.contains("utm_content=drive"))
         XCTAssertTrue(url.absoluteString.contains("utm_term=1-9"))
     }

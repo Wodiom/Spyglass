@@ -4,6 +4,7 @@ import SpyglassKit
 
 @main
 struct SpyglassApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private let auth = GoogleAuth()
     private let license: LicenseModel
     // Held for the app's lifetime. The worker drains/fetches queued docIDs;
@@ -24,7 +25,7 @@ struct SpyglassApp: App {
         // build: failure (e.g. user declined) is non-fatal, just less coverage.
         try? SMAppService.mainApp.register()
         Updater.shared.start()
-        DispatchQueue.main.async { WelcomeWindowController.showIfFirstLaunch() }
+        DispatchQueue.main.async { [license] in ActivationWindowController.start(license: license) }
     }
 
     var body: some Scene {
@@ -37,5 +38,15 @@ struct SpyglassApp: App {
                 .keyboardShortcut("q")
         }
         .menuBarExtraStyle(.menu)
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Opening Spyglass again while it runs in the menu bar asks for the key
+    /// when there isn't one yet.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        ActivationWindowController.showIfUnlicensed()
+        return true
     }
 }

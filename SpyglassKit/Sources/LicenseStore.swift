@@ -1,10 +1,11 @@
 import Foundation
 
-/// What the user has paid for, and the free trial clock.
+/// What the user has paid for. Spyglass has no free tier: without a plan,
+/// nothing previews.
 ///
-/// The app writes everything here (trial start, verified key, plan); the Quick
-/// Look and thumbnail extensions only read it, through `access(now:)`. It all
-/// lives in the shared App Group defaults so every process sees the same state.
+/// The app writes everything here (verified key, plan); the Quick Look and
+/// thumbnail extensions only read it, through `access`. It all lives in the
+/// shared App Group defaults so every process sees the same state.
 ///
 /// Plans:
 /// - `pro`: one-time purchase, every format preview.
@@ -50,24 +51,14 @@ public struct LicenseStore {
     }
 
     public enum Access: Equatable, Sendable {
-        /// The app has never been opened, so the trial clock hasn't started.
-        case notStarted
-        case trial(daysLeft: Int)
-        case expired
+        /// No key, or a Drive membership that ended.
+        case unlicensed
         case pro
         case proAndDrive
 
-        public var allowsFormats: Bool {
-            switch self {
-            case .trial, .pro, .proAndDrive: return true
-            case .notStarted, .expired:      return false
-            }
-        }
-
+        public var allowsFormats: Bool { self != .unlicensed }
         public var allowsDrive: Bool { self == .proAndDrive }
     }
-
-    public static let trialDays = 7
 
     /// Polar checkout links, one per plan.
     public static let buyProURL = URL(string: "https://buy.polar.sh/polar_cl_DfMvRZc8P5OMZIzuY8duXI1SfOvQdELriv42m0La9Dm")!
@@ -83,7 +74,6 @@ public struct LicenseStore {
     static let issuerKey = "licenseIssuer"
     static let membershipKey = "membershipActive"
     static let checkedKey = "licenseCheckedAt"
-    static let trialKey = "trialStartedAt"
 
     let defaults: UserDefaults?
 
@@ -115,34 +105,21 @@ public struct LicenseStore {
 
     public var membershipActive: Bool { defaults?.bool(forKey: Self.membershipKey) ?? false }
     public var lastChecked: Date? { defaults?.object(forKey: Self.checkedKey) as? Date }
-    public var trialStart: Date? { defaults?.object(forKey: Self.trialKey) as? Date }
 
-    public func access(now: Date = Date()) -> Access {
-        Self.access(plan: plan, membershipActive: membershipActive, trialStart: trialStart, now: now)
+    public var access: Access {
+        Self.access(plan: plan, membershipActive: membershipActive)
     }
 
-    public static func access(plan: Plan?, membershipActive: Bool, trialStart: Date?, now: Date) -> Access {
+    public static func access(plan: Plan?, membershipActive: Bool) -> Access {
         switch plan {
-        case .legacy:                      return .proAndDrive
+        case .legacy:                       return .proAndDrive
         case .drive where membershipActive: return .proAndDrive
-        case .pro:                         return .pro
-        case .drive, nil:                  break
+        case .pro:                          return .pro
+        case .drive, nil:                   return .unlicensed
         }
-        guard let trialStart else { return .notStarted }
-        // A start date in the future (clock moved back) still only buys one trial.
-        let elapsed = max(0, now.timeIntervalSince(trialStart))
-        let left = Double(trialDays) * 86_400 - elapsed
-        guard left > 0 else { return .expired }
-        return .trial(daysLeft: Int((left / 86_400).rounded(.up)))
     }
 
     // MARK: - Writing (app only)
-
-    /// Starts the free week the first time the app runs; never moves it.
-    public func startTrialIfNeeded(now: Date = Date()) {
-        guard trialStart == nil else { return }
-        defaults?.set(now, forKey: Self.trialKey)
-    }
 
     struct Saved {
         var plan: Plan
@@ -161,7 +138,6 @@ public struct LicenseStore {
     }
 
     /// Removes the license (the user deactivates, or the store reports a refund).
-    /// The trial clock stays: deactivating never restarts the free week.
     public func clear() {
         for key in [Self.proKey, Self.keyKey, Self.planKey, Self.issuerKey, Self.membershipKey, Self.checkedKey] {
             defaults?.removeObject(forKey: key)

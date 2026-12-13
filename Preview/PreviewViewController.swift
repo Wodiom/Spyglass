@@ -9,7 +9,8 @@ private let log = Logger(subsystem: "com.spyglass.app.preview", category: "previ
 
 /// Quick Look Preview Extension entry point.
 ///
-/// Every file is routed first. Google stubs and link files (`.webloc`, `.url`,
+/// Every file is routed first. Without a license nothing previews; the file
+/// gets `LicenseRequiredView`. Google stubs and link files (`.webloc`, `.url`,
 /// `.inetloc`, `.fileloc`) take the Drive path below; everything else goes to
 /// `FormatPreview`.
 ///
@@ -31,9 +32,15 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
 
         let uti = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType?.identifier
         let kind = PreviewKind.route(filename: url.lastPathComponent, uti: uti)
+        // Counted once per opened preview, not per live reload, and before the
+        // license check: the format tally is what the Buy links report.
+        if let group = kind?.group { UsageStats.inExtension().record(group) }
+        guard LicenseStore().access.allowsFormats else {
+            log.notice("Preview locked: no license")
+            show(AnyView(LicenseRequiredView()))
+            return
+        }
         guard kind == .googleStub || kind == .webloc else {
-            // Counted once per opened preview, not per live reload.
-            if let group = kind?.group { UsageStats.inExtension().record(group) }
             install(await formatView(kind: kind, url: url))
             watcher = FileWatcher(url: url) { [weak self] in
                 Task { @MainActor in await self?.reload(url: url, kind: kind) }
@@ -129,35 +136,8 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
         } while reloadAgain
     }
 
-    // MARK: - Trial and license gate
-
-    /// The format preview the user's access allows. Without access, the file
-    /// still gets the free fallback (plain text or a summary) with a note
-    /// saying why, never a blank or a lock screen.
     private func formatView(kind: PreviewKind?, url: URL) async -> NSView {
-        let access = LicenseStore().access()
-        let settings = PreviewSettings.load()
-        guard kind?.group != nil, !access.allowsFormats else {
-            let view = await FormatPreview.makeView(kind: kind, url: url, settings: settings)
-            return FallbackViews.withNote(view, note: Self.trialNote(access))
-        }
-        log.notice("Format preview locked: \(String(describing: access), privacy: .public)")
-        let view = await FormatPreview.makeView(kind: nil, url: url, settings: settings)
-        return FallbackViews.withNote(view, note: Self.lockedNote(access))
-    }
-
-    /// A reminder in the last two days of the trial; nothing otherwise.
-    static func trialNote(_ access: LicenseStore.Access) -> String? {
-        guard case .trial(let days) = access, days <= 2 else { return nil }
-        return days == 1
-            ? "Last day of your Spyglass trial. Unlock Pro in Spyglass Settings to keep these previews."
-            : "2 days left in your Spyglass trial. Unlock Pro in Spyglass Settings to keep these previews."
-    }
-
-    static func lockedNote(_ access: LicenseStore.Access) -> String {
-        access == .notStarted
-            ? "Open the Spyglass app once to start your free 7-day trial of rich previews."
-            : "Your Spyglass trial has ended. Unlock Pro in Spyglass Settings to bring back rich previews."
+        await FormatPreview.makeView(kind: kind, url: url, settings: PreviewSettings.load())
     }
 
     /// Installs a SwiftUI hosting view as the view's sole subview.
@@ -170,6 +150,32 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
         content.autoresizingMask = [.width, .height]
         view.subviews.forEach { $0.removeFromSuperview() }
         view.addSubview(content)
+    }
+}
+
+// MARK: - No license
+
+/// Every preview without a license. The extension can't open the app, so
+/// this only says what to do.
+private struct LicenseRequiredView: View {
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(nsImage: Self.appIcon)
+                .resizable()
+                .frame(width: 64, height: 64)
+            Text("Spyglass needs a license key").font(.headline)
+            Text("Open Spyglass and paste your key.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Spyglass.app, three levels up from Contents/PlugIns/Preview.appex.
+    private static var appIcon: NSImage {
+        let app = Bundle.main.bundleURL
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return NSWorkspace.shared.icon(forFile: app.path)
     }
 }
 

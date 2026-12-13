@@ -4,13 +4,13 @@ import SpyglassKit
 
 private let log = Logger(subsystem: "com.spyglass.app", category: "license")
 
-/// The app's view of `LicenseStore`. Starts the trial on first launch and,
-/// once a day while the app runs, re-asks the store that sold the key (Polar,
-/// or Gumroad for older keys), so a lapsed Drive membership or a refund takes
-/// effect without the user doing anything.
+/// The app's view of `LicenseStore`. Once a day while the app runs, it
+/// re-asks the store that sold the key (Polar, or Gumroad for older keys), so
+/// a lapsed Drive membership or a refund takes effect without the user doing
+/// anything.
 @MainActor
 final class LicenseModel: ObservableObject {
-    @Published private(set) var access: LicenseStore.Access = .notStarted
+    @Published private(set) var access: LicenseStore.Access = .unlicensed
     @Published private(set) var plan: LicenseStore.Plan?
     @Published private(set) var licenseKey: String?
     @Published private(set) var activating = false
@@ -20,7 +20,6 @@ final class LicenseModel: ObservableObject {
     private var timer: Timer?
 
     init() {
-        store.startTrialIfNeeded()
         refresh()
         log.notice("Previews this week: \(UsageStats.inApp().week().total)")
         timer = Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { [weak self] _ in
@@ -28,9 +27,8 @@ final class LicenseModel: ObservableObject {
         }
     }
 
-    /// Re-reads the store; the trial's days left change with the clock.
     func refresh() {
-        access = store.access()
+        access = store.access
         plan = store.plan
         licenseKey = store.licenseKey
     }

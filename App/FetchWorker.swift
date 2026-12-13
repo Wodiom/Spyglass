@@ -90,9 +90,9 @@ final class FetchWorker: NSObject {
         let docIDs = (FetchQueue.takeRequests() + queue.pending()).filter { seen.insert($0).inserted }
         guard !docIDs.isEmpty else { return }
 
-        // No pro license or no sign-in → nothing we fetch; drop the markers so
-        // the dir doesn't grow. The extension keeps showing the free Tier 0 card.
-        guard LicenseStore().access().allowsDrive,
+        // No Drive plan or no sign-in → nothing we fetch; drop the markers so
+        // the dir doesn't grow. The extension keeps showing the Tier 0 card.
+        guard LicenseStore().access.allowsDrive,
               TokenStore().load() != nil, let clientID = OAuthConfig.clientID() else {
             docIDs.forEach { queue.complete(docID: $0) }
             return

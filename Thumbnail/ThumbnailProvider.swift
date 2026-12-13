@@ -27,7 +27,7 @@ final class ThumbnailProvider: QLThumbnailProvider {
         let uti = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType?.identifier
         guard let kind = PreviewKind.route(filename: url.lastPathComponent, uti: uti),
               ThumbnailRenderer.supports(kind), let group = kind.group,
-              LicenseStore().access().allowsFormats else {
+              LicenseStore().access.allowsFormats else {
             handler(nil, Failure.noRenderedPreview)
             return
         }

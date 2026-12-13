@@ -18,49 +18,35 @@ final class LicenseStoreTests: XCTestCase {
 
     // MARK: - Access
 
-    func testTrialRunsSevenDaysThenExpires() {
-        let start = now
-        XCTAssertEqual(LicenseStore.access(plan: nil, membershipActive: false, trialStart: start, now: start), .trial(daysLeft: 7))
-        XCTAssertEqual(LicenseStore.access(plan: nil, membershipActive: false, trialStart: start, now: start + 6.5 * day), .trial(daysLeft: 1))
-        XCTAssertEqual(LicenseStore.access(plan: nil, membershipActive: false, trialStart: start, now: start + 7 * day), .expired)
-        XCTAssertEqual(LicenseStore.access(plan: nil, membershipActive: false, trialStart: nil, now: now), .notStarted)
-    }
-
-    /// A clock set backwards must not extend the trial past its length.
-    func testTrialStartInTheFutureCountsAsFullTrialOnly() {
-        XCTAssertEqual(LicenseStore.access(plan: nil, membershipActive: false, trialStart: now + 30 * day, now: now), .trial(daysLeft: 7))
-    }
-
     func testPlansGrantAccess() {
-        let expiredTrial = now - 30 * day
-        XCTAssertEqual(LicenseStore.access(plan: .pro, membershipActive: false, trialStart: expiredTrial, now: now), .pro)
-        XCTAssertEqual(LicenseStore.access(plan: .legacy, membershipActive: false, trialStart: expiredTrial, now: now), .proAndDrive)
-        XCTAssertEqual(LicenseStore.access(plan: .drive, membershipActive: true, trialStart: expiredTrial, now: now), .proAndDrive)
+        XCTAssertEqual(LicenseStore.access(plan: nil, membershipActive: false), .unlicensed)
+        XCTAssertEqual(LicenseStore.access(plan: .pro, membershipActive: false), .pro)
+        XCTAssertEqual(LicenseStore.access(plan: .legacy, membershipActive: false), .proAndDrive)
+        XCTAssertEqual(LicenseStore.access(plan: .drive, membershipActive: true), .proAndDrive)
     }
 
-    /// A lapsed membership drops back to whatever the trial allows.
-    func testLapsedMembershipFallsBackToTrialState() {
-        XCTAssertEqual(LicenseStore.access(plan: .drive, membershipActive: false, trialStart: now - 30 * day, now: now), .expired)
-        XCTAssertEqual(LicenseStore.access(plan: .drive, membershipActive: false, trialStart: now, now: now), .trial(daysLeft: 7))
+    /// Drive doesn't include Pro after it ends: nothing previews.
+    func testLapsedMembershipIsUnlicensed() {
+        XCTAssertEqual(LicenseStore.access(plan: .drive, membershipActive: false), .unlicensed)
     }
 
     func testWhatEachAccessAllows() {
-        XCTAssertTrue(LicenseStore.Access.trial(daysLeft: 3).allowsFormats)
-        XCTAssertFalse(LicenseStore.Access.trial(daysLeft: 3).allowsDrive)
+        XCTAssertFalse(LicenseStore.Access.unlicensed.allowsFormats)
+        XCTAssertFalse(LicenseStore.Access.unlicensed.allowsDrive)
         XCTAssertTrue(LicenseStore.Access.pro.allowsFormats)
         XCTAssertFalse(LicenseStore.Access.pro.allowsDrive)
+        XCTAssertTrue(LicenseStore.Access.proAndDrive.allowsFormats)
         XCTAssertTrue(LicenseStore.Access.proAndDrive.allowsDrive)
-        XCTAssertFalse(LicenseStore.Access.expired.allowsFormats)
-        XCTAssertFalse(LicenseStore.Access.notStarted.allowsFormats)
     }
 
     // MARK: - Stored state
 
-    func testTrialStartsOnceAndIsNeverMovedLater() {
+    /// Versions with a free trial stored its start; a running trial from
+    /// before the update grants nothing.
+    func testLeftoverTrialStartGrantsNothing() {
         let s = store()
-        s.startTrialIfNeeded(now: now)
-        s.startTrialIfNeeded(now: now + 3 * day)
-        XCTAssertEqual(s.access(now: now + 3 * day), .trial(daysLeft: 4))
+        s.defaults?.set(now, forKey: "trialStartedAt")
+        XCTAssertEqual(s.access, .unlicensed)
     }
 
     /// 1.0 stored only a key and `isPro`; that key belongs to the old product.
@@ -69,17 +55,16 @@ final class LicenseStoreTests: XCTestCase {
         s.defaults?.set("KEY", forKey: "licenseKey")
         s.defaults?.set(true, forKey: "isPro")
         XCTAssertEqual(s.plan, .legacy)
-        XCTAssertEqual(s.access(now: now), .proAndDrive)
+        XCTAssertEqual(s.access, .proAndDrive)
     }
 
-    func testClearRemovesTheLicenseButKeepsTheTrialClock() {
+    func testClearRemovesTheLicense() {
         let s = store()
-        s.startTrialIfNeeded(now: now - 30 * day)
         s.save(.init(plan: .pro, key: "K", membershipActive: false, issuer: .gumroad), now: now)
-        XCTAssertEqual(s.access(now: now), .pro)
+        XCTAssertEqual(s.access, .pro)
         s.clear()
         XCTAssertNil(s.licenseKey)
-        XCTAssertEqual(s.access(now: now), .expired)
+        XCTAssertEqual(s.access, .unlicensed)
     }
 
     // MARK: - Gumroad verdicts
@@ -195,7 +180,7 @@ final class LicenseStoreTests: XCTestCase {
         XCTAssertEqual(plan, .pro)
         XCTAssertEqual(s.licenseKey, "P-1")
         XCTAssertEqual(s.issuer, .polar)
-        XCTAssertEqual(s.access(now: now + 365 * day), .pro)
+        XCTAssertEqual(s.access, .pro)
     }
 
     func testActivateWithPolarDriveKeyGivesProAndDrive() async throws {
@@ -203,7 +188,7 @@ final class LicenseStoreTests: XCTestCase {
         let benefit = driveBenefit
         try await s.activate(key: "D-1", now: now, polar: { _ in .granted(benefitID: benefit) }, gumroad: noGumroad)
         XCTAssertEqual(s.plan, .drive)
-        XCTAssertEqual(s.access(now: now), .proAndDrive)
+        XCTAssertEqual(s.access, .proAndDrive)
     }
 
     /// A Lector or Viaduct key sold on the same Polar account.
@@ -230,7 +215,7 @@ final class LicenseStoreTests: XCTestCase {
         XCTAssertEqual(plan, .legacy)
         XCTAssertEqual(s.licenseKey, "K-1")
         XCTAssertEqual(s.issuer, .gumroad)
-        XCTAssertEqual(s.access(now: now + 365 * day), .proAndDrive)
+        XCTAssertEqual(s.access, .proAndDrive)
     }
 
     func testActivateRefusedPolarKeyIsInvalid() async {
@@ -274,7 +259,7 @@ final class LicenseStoreTests: XCTestCase {
         let s = store()
         s.save(.init(plan: .drive, key: "K", membershipActive: true, issuer: .gumroad), now: now)
         try await s.recheck(now: now, polar: noPolar) { _, _ in .valid(membershipActive: false) }
-        XCTAssertEqual(s.access(now: now), .notStarted)
+        XCTAssertEqual(s.access, .unlicensed)
 
         s.save(.init(plan: .pro, key: "K", membershipActive: false, issuer: .gumroad), now: now)
         try await s.recheck(now: now, polar: noPolar) { _, _ in throw LicenseStore.LicenseError.refunded }
@@ -286,7 +271,7 @@ final class LicenseStoreTests: XCTestCase {
         let s = store()
         s.save(.init(plan: .drive, key: "K", membershipActive: true, issuer: .gumroad), now: now)
         try? await s.recheck(now: now, polar: noPolar) { _, _ in throw LicenseStore.LicenseError.network(503) }
-        XCTAssertEqual(s.access(now: now), .proAndDrive)
+        XCTAssertEqual(s.access, .proAndDrive)
     }
 
     /// Installs from before Polar stored no issuer; their keys came from Gumroad.
@@ -312,10 +297,10 @@ final class LicenseStoreTests: XCTestCase {
         try await s.recheck(now: now, polar: { _ in .refused }, gumroad: noGumroad)
         XCTAssertEqual(s.licenseKey, "D")
         XCTAssertEqual(s.plan, .drive)
-        XCTAssertEqual(s.access(now: now), .notStarted)
+        XCTAssertEqual(s.access, .unlicensed)
 
         try await s.recheck(now: now, polar: { _ in .granted(benefitID: benefit) }, gumroad: noGumroad)
-        XCTAssertEqual(s.access(now: now), .proAndDrive)
+        XCTAssertEqual(s.access, .proAndDrive)
     }
 
     func testRecheckClearsRefusedPolarProKey() async throws {
@@ -338,7 +323,7 @@ final class LicenseStoreTests: XCTestCase {
         let s = store()
         s.save(.init(plan: .drive, key: "D", membershipActive: true, issuer: .polar), now: now)
         try? await s.recheck(now: now, polar: { _ in throw LicenseStore.LicenseError.network(503) }, gumroad: noGumroad)
-        XCTAssertEqual(s.access(now: now), .proAndDrive)
+        XCTAssertEqual(s.access, .proAndDrive)
     }
 
     func testClearRemovesIssuer() {

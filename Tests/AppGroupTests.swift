@@ -36,8 +36,8 @@ final class AppGroupTests: XCTestCase {
         XCTAssertTrue(AppGroup.identifier.hasPrefix("V8K8L3ZSD5."))
     }
 
-    /// Only a plan that includes Drive may see cached Drive PDFs: not the
-    /// trial, not Pro alone.
+    /// Only a plan that includes Drive may see cached Drive PDFs: not Pro
+    /// alone, and not a leftover trial from before Spyglass was paid-only.
     func testDriveCacheShowsPDFsOnlyWithDriveAccess() throws {
         let drive = suite(), pro = suite(), trial = suite()
         drive.set("K", forKey: "licenseKey"); drive.set("drive", forKey: "licensePlan"); drive.set(true, forKey: "membershipActive")
