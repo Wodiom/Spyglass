@@ -35,3 +35,7 @@ dmg/Spyglass-*.dmg
 .lantern/
 casa/
 docs/superpowers/
+
+# Planning notes, kept local
+docs/PLAN.md
+docs/superpowers/

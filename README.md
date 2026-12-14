@@ -118,7 +118,7 @@ Only two things leave your Mac. On the Drive plan, Spyglass asks Google for your
 
 ## Feedback and contributing
 
-Found a bug or a file type Spyglass gets wrong? [Open an issue](https://github.com/Wodiom/Spyglass/issues). [CONTRIBUTING.md](CONTRIBUTING.md) covers bug reports, building from source and pull requests. Report security problems privately as described in [SECURITY.md](SECURITY.md).
+Found a bug or a file type Spyglass gets wrong? [Open an issue](https://github.com/Wodiom/Spyglass/issues). [CONTRIBUTING.md](CONTRIBUTING.md) covers bug reports and pull requests. Report security problems privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
