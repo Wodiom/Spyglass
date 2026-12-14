@@ -19,6 +19,8 @@
 
 </div>
 
+https://github.com/user-attachments/assets/54f7088c-d7a2-4084-adda-379b80cefda4
+
 Select a file in Finder and press Space. Instead of a big icon, Spyglass shows you the file: rendered Markdown, highlighted code, a notebook with its plots, the inside of a zip, the signing details of an app. For Google Docs, Sheets and Slides synced to your Mac, it shows the real document.
 
 ## Install
@@ -71,6 +73,12 @@ For Google Drive previews on the Drive plan, open Settings from the menu-bar ico
 - Torrents: files, trackers and the info hash.
 - Links: `.webloc`, `.url`, `.inetloc` and `.fileloc` files show where they point.
 - Google Drive: `.gdoc`, `.gsheet`, `.gslides`, `.gdraw`, `.gform` and `.gsite` files, plus link files some Drive clients write. Every one gets an info card. On the Drive plan, Docs, Sheets, Slides and Drawings show the real document; Google can't export Forms and Sites, so those keep the card.
+
+| Markdown | Jupyter notebook |
+| --- | --- |
+| <img src="https://github.com/user-attachments/assets/5c82001a-75ca-45a6-928e-49698f435eae" alt="Spyglass previewing a Markdown file" width="420"> | <img src="https://github.com/user-attachments/assets/4607b175-85ff-470e-8fe3-056c83b65a88" alt="Spyglass previewing a Jupyter notebook with a plot" width="420"> |
+| **Diff** | **App bundle** |
+| <img src="https://github.com/user-attachments/assets/59bd3359-4d80-4d68-8184-49b0a6ead834" alt="Spyglass previewing a patch file" width="420"> | <img src="https://github.com/user-attachments/assets/2df055bd-d038-425d-9c7a-5c81955ab132" alt="Spyglass showing an app's version, signing and entitlements" width="420"> |
 
 ### In the preview
 
