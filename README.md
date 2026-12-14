@@ -1,8 +1,47 @@
-# Spyglass
+<div align="center">
 
-Quick Look for the files Finder can't show, including Google Drive documents.
+<h1>Spyglass</h1>
+
+<p>Quick Look for the files Finder can't show: Markdown, code, notebooks, archives, apps and Google Drive documents, for anyone who presses Space in Finder and gets a blank icon.</p>
+
+<a href="https://wodiom.com/spyglass/"><img src="https://wodiom.com/spyglass/assets/spyglass-og-3.jpg" alt="Spyglass previewing files in Quick Look" width="800"></a>
+
+<p>
+  <a href="https://github.com/Wodiom/Spyglass/releases/latest"><b>Download</b></a> ·
+  <a href="https://wodiom.com/spyglass/"><b>Website</b></a>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/macOS-14%2B-blue" alt="macOS 14 or later">
+  <a href="https://github.com/Wodiom/Spyglass/releases/latest"><img src="https://img.shields.io/github/v/release/Wodiom/Spyglass" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-lightgrey" alt="License: PolyForm Shield 1.0.0"></a>
+</p>
+
+</div>
 
 Select a file in Finder and press Space. Instead of a big icon, Spyglass shows you the file: rendered Markdown, highlighted code, a notebook with its plots, the inside of a zip, the signing details of an app. For Google Docs, Sheets and Slides synced to your Mac, it shows the real document.
+
+## Install
+
+With Homebrew:
+
+```sh
+brew install --cask magicelk235/magicelklabs/spyglass
+```
+
+Or [download Spyglass.dmg](https://github.com/Wodiom/Spyglass/releases/latest/download/Spyglass.dmg) and drag Spyglass to Applications.
+
+Open Spyglass and paste your license key. It runs from the menu bar. Then select a file in Finder and press Space.
+
+Spyglass updates itself in the background; you can turn that off in Settings.
+
+For Google Drive previews on the Drive plan, open Settings from the menu-bar icon, go to Google Drive, sign in with Google, and give Spyglass Full Disk Access when it asks, so it can read your Drive folder.
+
+## Requirements
+
+- macOS 14 or later.
+- A license key (see [Pricing](#pricing)).
+- Full Disk Access, only for Google Drive previews.
 
 ## What it previews
 
@@ -33,11 +72,18 @@ Select a file in Finder and press Space. Instead of a big icon, Spyglass shows y
 - Links: `.webloc`, `.url`, `.inetloc` and `.fileloc` files show where they point.
 - Google Drive: `.gdoc`, `.gsheet`, `.gslides`, `.gdraw`, `.gform` and `.gsite` files, plus link files some Drive clients write. Every one gets an info card. On the Drive plan, Docs, Sheets, Slides and Drawings show the real document; Google can't export Forms and Sites, so those keep the card.
 
-Press ⌘F in a code, Markdown, notebook, diff or data file preview to search it (or click the magnifier in the top corner). Code blocks have a copy button, and in a JSON file, clicking a key copies its path, like `.items[2].name`. In tables, ⌘C copies the selected rows.
+### In the preview
+
+- ⌘F searches a code, Markdown, notebook, diff or data file preview (or click the magnifier in the top corner).
+- Code blocks have a copy button. In a JSON file, clicking a key copies its path, like `.items[2].name`. In tables, ⌘C copies the selected rows.
+- An open preview updates when you save the file.
+- Settings lets you pick a light or dark theme, set the code font size, or switch off any format.
+
+### Finder thumbnails
 
 Finder thumbnails show the real thing too: rendered R Markdown, Quarto and TextBundle documents, 3D models, comic covers, design file artwork, a frame from MKV, WebM, AVI and FLV videos, and `.ipa` app icons.
 
-An open preview updates when you save the file. In Settings you can pick a light or dark theme, set the code font size, or switch off any format.
+### Files Spyglass leaves alone
 
 macOS keeps `.txt` and `.csv` for its own preview, so Spyglass leaves those alone. If you have another Quick Look app installed and it wins for some file type, choose which one handles it in System Settings > General > Login Items & Extensions > Quick Look.
 
@@ -54,22 +100,7 @@ A Drive membership that ends doesn't fall back to Pro; buy Pro to keep format pr
 
 If you bought Spyglass 1.0, your key still works and now includes Spyglass Drive at no charge.
 
-Buy at [magicelklabs.com/spyglass](https://magicelklabs.com/spyglass), then paste your license key into the window Spyglass shows when you open it (or later in Settings, under Plan). Polar keeps the key on your purchases page at [polar.sh/magicelklabs/portal](https://polar.sh/magicelklabs/portal); sign in there with the email you bought with. Keys bought on Gumroad before the move to Polar still work. Settings opens from the Spyglass menu-bar icon.
-
-## Install
-
-1. [Download Spyglass](https://github.com/magicelk235/spyglass/releases/latest/download/Spyglass.dmg), drag it to Applications, open it and paste your license key. It runs from the menu bar.
-2. Select a file in Finder and press Space.
-
-Or with Homebrew:
-
-```sh
-brew install --cask magicelk235/magicelklabs/spyglass
-```
-
-Spyglass needs macOS 14 or later. It updates itself in the background; you can turn that off in Settings.
-
-For Google Drive previews on the Drive plan, open Settings from the menu-bar icon, go to Google Drive, sign in with Google, and give Spyglass Full Disk Access when it asks, so it can read your Drive folder.
+Buy at [wodiom.com/spyglass](https://wodiom.com/spyglass/), then paste your license key into the window Spyglass shows when you open it (or later in Settings, under Plan). Polar keeps the key on your purchases page at [polar.sh/magicelklabs/portal](https://polar.sh/magicelklabs/portal); sign in there with the email you bought with. Keys bought on Gumroad before the move to Polar still work. Settings opens from the Spyglass menu-bar icon.
 
 ## Privacy
 
@@ -77,6 +108,10 @@ Format previews happen entirely on your Mac and never touch the network. Spyglas
 
 Only two things leave your Mac. On the Drive plan, Spyglass asks Google for your own documents with read-only access and keeps the sign-in token in your Keychain. And when you press a Buy button in the app, the Polar checkout link includes your most-used format and a rough count of this week's previews, so we can tell which kinds of use lead to a purchase. Nothing is sent at any other time. There is no Spyglass server.
 
+## Feedback and contributing
+
+Found a bug or a file type Spyglass gets wrong? [Open an issue](https://github.com/Wodiom/Spyglass/issues). [CONTRIBUTING.md](CONTRIBUTING.md) covers bug reports, building from source and pull requests. Report security problems privately as described in [SECURITY.md](SECURITY.md).
+
 ## License
 
-Licensed under the [PolyForm Shield License 1.0.0](LICENSE). Copyright (c) 2026 Yehonatan Cohen (magicelk235). You may use, modify, and share it, but you may not use it to build a product that competes with Spyglass.
+PolyForm Shield 1.0.0: free to use and modify; you can't use it to build a competing product. See [LICENSE](LICENSE). Copyright (c) 2026 Wodiom.

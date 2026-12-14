@@ -1,0 +1,37 @@
+name: Bug report
+description: Something in Spyglass doesn't work the way it should.
+labels: [bug]
+body:
+  - type: input
+    id: app-version
+    attributes:
+      label: Spyglass version
+      description: Select Spyglass in Applications and press ⌘I to see it.
+      placeholder: "2.2.0"
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      description: Apple menu > About This Mac.
+      placeholder: "macOS 15.5"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you expect, and what did you see instead? Screenshots help. If a file previews wrong, attach a small sample if you can share it.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Select a .md file in Finder
+        2. Press Space
+        3. ...
+    validations:
+      required: true
